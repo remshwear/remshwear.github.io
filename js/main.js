@@ -54,8 +54,16 @@ function art(p, variant = 0) {
 }
 
 /* ---------- Header & Footer ---------- */
+function annHTML() {
+  const A = window.SITE && SITE.announce;
+  if (A && A.show === false) return "";
+  const custom = A && typeof pickL === "function" ? pickL(A) : "";
+  return custom ? `<div class="announce">${escH(custom)}</div>` : `<div class="announce">شحن مجاني للطلبات فوق <b>${FREE_SHIPPING_FROM.toLocaleString("en-US")} ${CURRENCY}</b> لكل محافظات مصر</div>`;
+}
 function renderChrome() {
   const page = document.body.dataset.page;
+  const C = (window.SITE && SITE.contact) || {};
+  const WA = C.whatsapp || WHATSAPP_NUMBER;
   const params = new URLSearchParams(location.search), curCat = params.get("cat");
   const menuCats = window.CATEGORY_META ? CATEGORY_META.filter(c => c.show_in_menu).map(c => c.key)
                                         : Object.keys(CATEGORIES).filter(k => k !== "all").slice(0, 2);
@@ -63,7 +71,7 @@ function renderChrome() {
     ...menuCats.map(k => [`shop.html?cat=${k}`, CATEGORIES[k], page === "shop" && curCat === k]),
     ["contact.html","تواصلي معانا", page === "contact"]];
   const header = `
-  <div class="announce">شحن مجاني للطلبات فوق <b>${FREE_SHIPPING_FROM.toLocaleString("en-US")} ${CURRENCY}</b> لكل محافظات مصر</div>
+  ${annHTML()}
   <header class="header"><div class="container nav">
     <a href="index.html" class="logo"><img src="images/logo-cream.png" alt="Remsh Wear"></a>
     <ul class="nav-links" id="navLinks">${links.map(([h,t,on]) => `<li><a href="${h}" class="${on?"active":""}">${t}</a></li>`).join("")}</ul>
@@ -79,11 +87,11 @@ function renderChrome() {
     <div class="footer-grid">
       <div><a href="index.html" class="logo"><img src="images/logo-cream.png" alt="Remsh Wear"></a>
         <p style="margin-top:1rem;max-width:300px">براند مصري لِبس الستات، تصميمات هادية وخامات مريحة لكل يوم ولكل مناسبة.</p>
-        <div class="socials"><a href="#" aria-label="Instagram">${ICON.ig}</a><a href="#" aria-label="Facebook">${ICON.fb}</a><a href="#" aria-label="TikTok">${ICON.tt}</a><a href="https://wa.me/${WHATSAPP_NUMBER}" aria-label="WhatsApp">${ICON.wa}</a></div>
+        <div class="socials"><a href="${C.instagram || "#"}" target="_blank" rel="noopener" aria-label="Instagram">${ICON.ig}</a><a href="${C.facebook || "#"}" target="_blank" rel="noopener" aria-label="Facebook">${ICON.fb}</a><a href="${C.tiktok || "#"}" target="_blank" rel="noopener" aria-label="TikTok">${ICON.tt}</a><a href="https://wa.me/${WA}" aria-label="WhatsApp">${ICON.wa}</a></div>
       </div>
       <div><h4>تسوّقي</h4><ul>${Object.entries(CATEGORIES).filter(([k])=>k!=="all").map(([k,v])=>`<li><a href="shop.html?cat=${k}">${v}</a></li>`).join("")}</ul></div>
       <div><h4>مساعدة</h4><ul><li><a href="contact.html">تواصلي معانا</a></li><li><a href="#">دليل المقاسات</a></li><li><a href="#">الشحن والتوصيل</a></li><li><a href="#">الاستبدال والاسترجاع</a></li></ul></div>
-      <div><h4>تواصل</h4><ul><li>القاهرة، مصر</li><li dir="ltr" style="text-align:right">+20 100 000 0000</li><li>hello@remshwear.com</li></ul></div>
+      <div><h4>تواصل</h4><ul><li>${escH(pickL(C.address)) || "القاهرة، مصر"}</li><li dir="ltr" style="text-align:right">${escH(C.phone || "+20 100 000 0000")}</li><li>${escH(C.email || "hello@remshwear.com")}</li></ul></div>
     </div>
     <div class="copy">© ${new Date().getFullYear()} Remsh Wear. كل الحقوق محفوظة.</div>
   </div></footer>
@@ -287,7 +295,9 @@ function initContact() {
 document.addEventListener("DOMContentLoaded", async () => {
   renderChrome(); updateCount();
   await loadCatalog();
-  if (window.CATEGORY_META) { $$(".announce, .header, .footer, #toast").forEach(el => el.remove()); renderChrome(); }
+  if (window.CATEGORY_META || window.SITE) { $$(".announce, .header, .footer, #toast").forEach(el => el.remove()); renderChrome(); }
   updateCount();
-  ({ home: initHome, shop: initShop, product: initProduct, cart: initCart, contact: initContact, checkout: initCheckout, success: initSuccess }[document.body.dataset.page] || (() => {}))();
+  const page = document.body.dataset.page;
+  ({ home: initHome, shop: initShop, product: initProduct, cart: initCart, contact: initContact, checkout: initCheckout, success: initSuccess }[page] || (() => {}))();
+  if (typeof applyContent === "function") applyContent();
 });

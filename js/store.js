@@ -16,6 +16,8 @@ async function loadCatalog() {
       DB.from("categories").select("*").eq("brand", CONFIG.BRAND).eq("active", true).order("sort"),
     ]);
     if (error) throw error;
+    try { const { data: sc } = await DB.from("site_content").select("data").eq("brand", CONFIG.BRAND).maybeSingle();
+          if (sc && sc.data && Object.keys(sc.data).length) window.SITE = sc.data; } catch {}
     if (cats && cats.length) {
       Object.keys(CATEGORIES).forEach(k => { if (k !== "all") delete CATEGORIES[k]; });
       const en = window.I18N && I18N.lang === "en";
@@ -150,4 +152,80 @@ async function initSuccess() {
   else if (data.payment_status === "paid") s.textContent = "تم الدفع أونلاين بنجاح ✓";
   else if (data.payment_status === "failed") { s.textContent = "الدفع ما اكتملش، والأوردر اتلغى. تقدر تطلب تاني أو تختار الدفع عند الاستلام."; $("#successTitle").textContent = "الدفع ما تمّش"; }
   else s.textContent = "جاري تأكيد الدفع… حدّث الصفحة بعد دقيقة";
+}
+
+/* ---------- محتوى الموقع من لوحة التحكم ---------- */
+function pickL(o) {
+  if (!o) return "";
+  if (typeof o === "string") return o;
+  const en = window.I18N && I18N.lang === "en";
+  return (en && o.en) || o.ar || "";
+}
+function escH(t) { return String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function fmtContent(text, hl) { return escH(text).replace(/\*(.+?)\*/g, hl || "$1").replace(/\n/g, "<br>"); }
+function safeLink(u, fallback) { u = String(u || "").trim(); return /^(https?:\/\/|[a-z0-9_-]+\.html|#|\/)/i.test(u) ? u : fallback; }
+
+function applyContent() {
+  const S = window.SITE; if (!S) return;
+  const H = CONFIG.HIGHLIGHT || {};
+  // الهيرو
+  const hero = document.querySelector(".hero");
+  if (hero && S.hero) {
+    const h = S.hero, eb = hero.querySelector(".eyebrow"), h1 = hero.querySelector("h1"), sub = hero.querySelector("h1 + p, p");
+    if (eb && pickL(h.eyebrow)) eb.textContent = pickL(h.eyebrow);
+    if (h1 && pickL(h.title)) h1.innerHTML = fmtContent(pickL(h.title), H.hero);
+    if (sub && pickL(h.subtitle)) sub.textContent = pickL(h.subtitle);
+    const btns = hero.querySelectorAll(".hero-actions a");
+    [h.btn1, h.btn2].forEach((b, i) => { if (b && btns[i]) {
+      if (pickL(b)) btns[i].textContent = pickL(b); else btns[i].style.display = "none";
+      btns[i].href = safeLink(b.link, btns[i].getAttribute("href")); } });
+    if (h.image) {
+      const bull = hero.querySelector(".hero-bull"), a1 = document.getElementById("heroArt1");
+      if (bull) bull.src = h.image;
+      else if (a1) a1.innerHTML = `<img class="thumb" src="${escH(h.image)}" alt="" style="width:100%;height:100%;object-fit:cover">`;
+    }
+  }
+  // الإعلانات (بانر واحد أو أكتر بيلفّوا)
+  const banner = document.querySelector(".banner");
+  const list = Array.isArray(S.banners) ? S.banners : (S.banner ? [S.banner] : null);
+  if (banner && list) {
+    const sec = banner.closest(".section");
+    const shown = list.filter(b => b && b.show !== false);
+    if (!shown.length) { if (sec) sec.style.display = "none"; }
+    else {
+      const tpl = banner.cloneNode(true), holder = banner.parentNode;
+      const slides = shown.map(b => {
+        const el = tpl.cloneNode(true);
+        const eb = el.querySelector(".eyebrow"), h2 = el.querySelector("h2"), p = el.querySelector(".banner-text p"), a = el.querySelector(".banner-text a");
+        if (eb) { eb.textContent = pickL(b.eyebrow); eb.style.display = pickL(b.eyebrow) ? "" : "none"; }
+        if (h2) h2.innerHTML = fmtContent(pickL(b.title), H.banner);
+        if (p) { p.innerHTML = fmtContent(pickL(b.text)).replace("{code}", b.code ? (H.code || "<b>$1</b>").replace("$1", escH(b.code)) : ""); p.style.display = pickL(b.text) ? "" : "none"; }
+        if (a) { if (pickL(b.btn)) { a.textContent = pickL(b.btn); a.href = safeLink(b.btn && b.btn.link, a.getAttribute("href")); } else a.style.display = "none"; }
+        const v = el.querySelector("#bannerArt"); if (v) v.removeAttribute("id");
+        if (b.image && v) v.innerHTML = `<img class="thumb" src="${escH(b.image)}" alt="" style="width:100%;height:100%;object-fit:cover;position:absolute;inset:0">`;
+        return el;
+      });
+      banner.replaceWith(...slides);
+      if (slides.length > 1) {
+        let i = 0; const dots = document.createElement("div"); dots.className = "ad-dots";
+        dots.innerHTML = slides.map((_, k) => `<button aria-label="${k + 1}"></button>`).join("");
+        holder.appendChild(dots);
+        const show = k => { i = k; slides.forEach((el, n) => el.style.display = n === k ? "" : "none"); [...dots.children].forEach((d, n) => d.classList.toggle("on", n === k)); };
+        dots.onclick = e => { const b = e.target.closest("button"); if (b) { show([...dots.children].indexOf(b)); clearInterval(timer); } };
+        show(0); var timer = setInterval(() => show((i + 1) % slides.length), 6000);
+      }
+    }
+  }
+  // آراء العملاء
+  const tg = document.querySelector(".testi-grid");
+  if (tg && S.testimonials) {
+    const t = S.testimonials, sec = tg.closest("section");
+    const items = (t.items || []).filter(x => pickL(x.text));
+    if (t.show === false || !items.length) { if (sec) sec.style.display = "none"; }
+    else tg.innerHTML = items.map(x => `<div class="testi-card"><div class="stars">★★★★★</div><p>"${escH(pickL(x.text))}"</p><b>— ${escH(pickL(x.name))}</b></div>`).join("");
+  }
+  // صفحة التواصل
+  const c = S.contact; if (!c) return;
+  const set = (id, v) => { const el = document.getElementById(id); if (el && v) el.textContent = v; };
+  set("ciPhone", c.phone); set("ciEmail", c.email); set("ciAddress", pickL(c.address)); set("ciHours", pickL(c.hours));
 }
