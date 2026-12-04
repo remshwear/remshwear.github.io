@@ -33,13 +33,19 @@ const PERMS = [
   ["bosta", "الشحن مع بوسطة", "يبعت الأوردرات الجاهزة لبوسطة"],
   ["products", "المنتجات والمخزون", "يضيف ويعدّل ويمسح المنتجات والصور والكميات والأسعار"],
   ["categories", "الأقسام", "يضيف ويعدّل ويرتّب الأقسام"],
-  ["settings", "الشحن والدفع والكوبونات", "يغيّر أسعار الشحن وطرق الدفع والكوبونات"],
+  ["settings", "الإعدادات ومحتوى الموقع", "يغيّر أسعار الشحن وطرق الدفع والكوبونات ونصوص وصور الصفحة الرئيسية"],
   ["stats", "المبيعات والأرقام", "يشوف مبيعات اليوم والشهر"],
 ];
 
+const CARRIERS = ["J&T Express", "أرامكس", "مندوب خاص", "استلام من المحل"];
+const PAY_STATUS = { pending: "بانتظار الدفع", paid: "اتدفع", failed: "فشل الدفع", refunded: "اترد للعميل" };
+const shipCell = o => {
+  const c = o.carrier || (o.bosta_tracking ? "بوسطة" : ""), t = o.tracking_no || o.bosta_tracking;
+  return c ? `<b>${esc(c)}</b>${t ? `<div dir="ltr" style="text-align:right">${esc(t)}</div>` : ""}${!o.carrier && o.bosta_state ? `<div class="muted">${esc(o.bosta_state)}</div>` : ""}` : "—";
+};
 const statusBadge = s => `<span class="badge b-${s}">${STATUS[s] || s}</span>`;
 function payBadge(o) {
-  if (o.payment_method === "cod") return `<span class="badge">عند الاستلام</span>`;
+  if (o.payment_method === "cod") return o.payment_status === "paid" ? `<span class="badge b-paid">عند الاستلام · اتحصّل</span>` : `<span class="badge">عند الاستلام</span>`;
   const t = { paid: "مدفوع أونلاين", pending: "بانتظار الدفع", failed: "فشل الدفع", refunded: "مسترد" }[o.payment_status];
   return `<span class="badge b-${o.payment_status}">${t}</span>`;
 }
@@ -100,8 +106,8 @@ async function enter(user) {
 async function logout() { await DB.auth.signOut(); location.reload(); }
 
 /* ================= التنقّل ================= */
-const VIEWS = { dashboard: viewDashboard, orders: viewOrders, products: viewProducts, shipping: viewShipping, coupons: viewCoupons, categories: viewCategories, team: viewTeam };
-const VIEW_PERM = { orders: "orders", products: "products", shipping: "settings", coupons: "settings", categories: "categories", team: "owner" };
+const VIEWS = { dashboard: viewDashboard, orders: viewOrders, products: viewProducts, shipping: viewShipping, coupons: viewCoupons, categories: viewCategories, team: viewTeam, content: viewContent };
+const VIEW_PERM = { content: "settings", orders: "orders", products: "products", shipping: "settings", coupons: "settings", categories: "categories", team: "owner" };
 function go(hash) { location.hash = hash; }
 window.addEventListener("hashchange", () => ME && route());
 function route() {
@@ -111,7 +117,7 @@ function route() {
     const [n, q] = a.dataset.go.split("?");
     a.classList.toggle("active", n === name && (q ? (qs || "") === q : !(name === "orders" && params.get("status") === "ready")));
   });
-  $(".side").classList.remove("open"); $("#main").onclick = null;
+  $(".side").classList.remove("open"); $("#main").onclick = null; $("#main").onchange = null;
   $$(".overlay, .modal-wrap").forEach(x => x.remove());
   if (VIEW_PERM[name] && !can(VIEW_PERM[name])) { toast("مالكش صلاحية على الصفحة دي", true); return go("dashboard"); }
   (VIEWS[name] || viewDashboard)(params);
@@ -197,7 +203,7 @@ async function viewOrders(params) {
     <div class="tabs" id="tabs"></div>
     <div class="toolbar"><input class="search" id="q" placeholder="ابحث برقم الأوردر أو الاسم أو الموبايل…"></div>
     <div class="table-wrap"><table>
-      <thead><tr><th style="width:36px"><input type="checkbox" id="selAll"></th><th>الأوردر</th><th>العميل</th><th>المحافظة</th><th>الإجمالي</th><th>الدفع</th><th>الحالة</th><th>بوسطة</th></tr></thead>
+      <thead><tr><th style="width:36px"><input type="checkbox" id="selAll"></th><th>الأوردر</th><th>العميل</th><th>المحافظة</th><th>الإجمالي</th><th>الدفع</th><th>الحالة</th><th>الشحن</th></tr></thead>
       <tbody id="rows"><tr><td colspan="8" class="empty-row">جاري التحميل…</td></tr></tbody></table></div>
     <div class="bulk hidden" id="bulk"></div>`;
 
@@ -219,7 +225,7 @@ async function viewOrders(params) {
       <td><b>#${orderRef(o)}</b><div class="muted" style="font-size:.8rem">${fmtDate(o.created_at)}</div></td>
       <td>${esc(o.customer_name)}<div class="muted" style="font-size:.8rem" dir="ltr">${esc(o.phone)}</div></td>
       <td>${esc(o.governorate)}</td><td><b>${money(o.total)}</b></td><td>${payBadge(o)}</td><td>${statusBadge(o.status)}</td>
-      <td style="font-size:.85rem">${o.bosta_tracking ? `<span dir="ltr">${esc(o.bosta_tracking)}</span><div class="muted">${esc(o.bosta_state || "")}</div>` : "—"}</td></tr>`).join("")
+      <td style="font-size:.85rem">${shipCell(o)}</td></tr>`).join("")
       || `<tr><td colspan="8" class="empty-row">مفيش أوردرات هنا</td></tr>`;
     $("#selAll").checked = list.length > 0 && list.every(o => SELECTED.has(o.id));
     $("#selAll").onchange = e => { list.forEach(o => e.target.checked ? SELECTED.add(o.id) : SELECTED.delete(o.id)); draw(); };
@@ -244,6 +250,7 @@ function drawBulk() {
     ${has(["new"]) ? `<button class="btn btn-light btn-sm" data-bulk="confirmed">✓ تأكيد</button>` : ""}
     ${has(["new", "confirmed"]) ? `<button class="btn btn-accent btn-sm" data-bulk="ready">📦 نقل لجاهز للشحن</button>` : ""}
     ${has(["ready"]) && can("bosta") ? `<button class="btn btn-accent btn-sm" data-bulk="bosta">🚚 ابعت لبوسطة</button>` : ""}
+    ${has(["new", "confirmed", "ready"]) ? `<button class="btn btn-light btn-sm" data-bulk="manual">📮 شحن مع شركة تانية</button>` : ""}
     <button class="btn btn-light btn-sm" data-bulk="print-a4">🖨️ فواتير A4</button>
     <button class="btn btn-light btn-sm" data-bulk="print-80">🧾 فواتير 80mm</button>
     ${has(["new", "confirmed", "ready"]) ? `<button class="btn btn-light btn-sm" data-bulk="cancelled">إلغاء</button>` : ""}`;
@@ -252,6 +259,7 @@ function drawBulk() {
     const ids = [...SELECTED];
     if (a === "print-a4" || a === "print-80") return printInvoices(ids, a.slice(6));
     if (a === "bosta") return sendToBosta(sel.filter(o => o.status === "ready").map(o => o.id));
+    if (a === "manual") return manualShip(sel.filter(o => ["new", "confirmed", "ready"].includes(o.status)));
     const allowed = { confirmed: ["new"], ready: ["new", "confirmed"], cancelled: ["new", "confirmed", "ready"] }[a];
     const target = sel.filter(o => allowed.includes(o.status)).map(o => o.id);
     if (a === "cancelled" && !(await confirmBox(`إلغاء ${target.length} أوردر؟ المخزون هيرجع للمنتجات.`, "إلغاء الأوردرات", true))) return;
@@ -280,6 +288,40 @@ async function sendToBosta(ids) {
     w.querySelector("button").onclick = () => w.remove(); document.body.appendChild(w);
   } else toast(`✓ اتبعت ${ok.length} شحنة لبوسطة`);
   route();
+}
+function carrierPicker(current = "") {
+  const known = CARRIERS.includes(current);
+  return `<div class="field"><label>شركة الشحن</label>
+    <select id="carrierSel">${CARRIERS.map(c => `<option ${c === current ? "selected" : ""}>${c}</option>`).join("")}
+      <option value="__other" ${current && !known ? "selected" : ""}>شركة تانية…</option></select>
+    <input id="carrierOther" placeholder="اكتب اسم الشركة" value="${current && !known ? esc(current) : ""}" style="margin-top:.4rem;${current && !known ? "" : "display:none"}"></div>`;
+}
+function readCarrier(w) {
+  const v = $("#carrierSel", w).value;
+  return v === "__other" ? $("#carrierOther", w).value.trim() : v;
+}
+function manualShip(orders) {
+  if (!orders.length) return toast("اختار أوردرات لسه ما اتشحنتش", true);
+  const one = orders.length === 1 ? orders[0] : null;
+  const w = document.createElement("div"); w.className = "modal-wrap";
+  w.innerHTML = `<div class="modal sm"><div class="dr-head"><h2>شحن مع شركة تانية</h2><button class="x" data-close>×</button></div>
+    <p class="muted" style="margin-bottom:1rem;font-size:.9rem">${one ? `أوردر #${orderRef(one)}` : `${orders.length} أوردر`} — هيتعلّم "اتشحن" بالشركة اللي هتختارها.</p>
+    <div class="form-grid">${carrierPicker(one?.carrier || "")}
+      ${one ? `<div class="field"><label>رقم التتبع / البوليصة <span class="muted" style="font-weight:500">(اختياري)</span></label><input id="trackIn" dir="ltr" value="${esc(one.tracking_no || "")}"></div>` : `<p class="muted" style="font-size:.85rem">رقم التتبع لكل أوردر تقدر تكتبه بعدين من صفحة الأوردر.</p>`}
+      <div class="actions" style="justify-content:flex-end"><button class="btn btn-light" data-close>رجوع</button><button class="btn btn-main" id="doShip">تم الشحن ✓</button></div></div></div>`;
+  w.addEventListener("change", e => { if (e.target.id === "carrierSel") $("#carrierOther", w).style.display = e.target.value === "__other" ? "" : "none"; });
+  w.addEventListener("click", async e => {
+    if (e.target === w || e.target.closest("[data-close]")) return w.remove();
+    if (e.target.id !== "doShip") return;
+    const carrier = readCarrier(w);
+    if (!carrier) return toast("اكتب اسم شركة الشحن", true);
+    const upd = { status: "shipped", carrier };
+    if (one) upd.tracking_no = $("#trackIn", w).value.trim() || null;
+    const { error } = await DB.from("orders").update(upd).in("id", orders.map(o => o.id)).eq("brand", CONFIG.BRAND);
+    if (error) return toast("ما اتحفظش: " + error.message, true);
+    w.remove(); toast(`✓ ${orders.length} أوردر اتشحن مع ${carrier}`); route();
+  });
+  document.body.appendChild(w);
 }
 function printInvoices(ids, size) {
   if (!ids.length) return;
@@ -311,10 +353,18 @@ async function openOrder(id) {
       ${+o.discount ? `<div class="tot"><span class="muted">خصم ${esc(o.coupon || "")}</span><span>- ${money(o.discount)}</span></div>` : ""}
       <div class="tot"><span class="muted">الشحن</span><span>${+o.shipping ? money(o.shipping) : "مجاني"}</span></div>
       <div class="tot big"><span>الإجمالي</span><span>${money(o.total)}</span></div>
-      ${o.payment_method === "cod" ? `<div class="muted" style="font-size:.85rem">بوسطة هتحصّل ${money(o.total)} من العميل</div>` : ""}</div>
+      ${o.payment_method === "cod" ? `<div class="muted" style="font-size:.85rem">شركة الشحن هتحصّل ${money(o.total)} من العميل</div>` : ""}</div>
+    <div class="sec"><h4>الدفع</h4>
+      <div class="kv" style="margin-bottom:.6rem"><span>الطريقة</span><span>${o.payment_method === "cod" ? "الدفع عند الاستلام" : "أونلاين"}</span></div>
+      <div class="row"><div class="field"><select id="paySel">${Object.entries(PAY_STATUS).map(([k, v]) => `<option value="${k}" ${k === o.payment_status ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+      <button class="btn btn-light" id="paySave">حفظ حالة الدفع</button></div>
+      <p class="muted" style="font-size:.8rem;margin-top:.4rem">غيّرها بإيدك لو العميل دفع بطريقة تانية (InstaPay، محفظة، كاش…).</p></div>
     ${o.bosta_tracking ? `<div class="sec"><h4>الشحن — بوسطة</h4><div class="kv"><span>رقم التتبع</span><b dir="ltr" style="text-align:right">${esc(o.bosta_tracking)}</b>
       <span>آخر حالة</span><span>${esc(o.bosta_state || "—")}</span></div>
-      <a class="btn btn-light btn-sm" style="margin-top:.6rem" target="_blank" href="https://bosta.co/ar-eg/tracking-shipments?shipment-number=${encodeURIComponent(o.bosta_tracking)}">تتبّع الشحنة ↗</a></div>` : ""}
+      <a class="btn btn-light btn-sm" style="margin-top:.6rem" target="_blank" href="https://bosta.co/ar-eg/tracking-shipments?shipment-number=${encodeURIComponent(o.bosta_tracking)}">تتبّع الشحنة ↗</a></div>`
+    : o.carrier ? `<div class="sec"><h4>الشحن</h4><div class="form-grid">${carrierPicker(o.carrier)}
+      <div class="field"><label>رقم التتبع / البوليصة</label><input id="trackEdit" dir="ltr" value="${esc(o.tracking_no || "")}"></div>
+      <button class="btn btn-light btn-sm" id="shipSave" style="justify-self:start">حفظ بيانات الشحن</button></div></div>` : ""}
     <div class="sec"><h4>تغيير الحالة</h4>
       <div class="row"><div class="field"><select id="stSel">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}" ${k === o.status ? "selected" : ""}>${v}</option>`).join("")}</select></div>
       <button class="btn btn-main" id="stSave">حفظ الحالة</button></div>
@@ -324,14 +374,28 @@ async function openOrder(id) {
       ${o.status === "new" ? `<button class="btn btn-main" data-quick="confirmed">✓ تأكيد الأوردر</button>` : ""}
       ${["new", "confirmed"].includes(o.status) ? `<button class="btn btn-accent" data-quick="ready">📦 جاهز للشحن</button>` : ""}
       ${o.status === "ready" && can("bosta") ? `<button class="btn btn-accent" id="toBosta">🚚 ابعت لبوسطة</button>` : ""}
+      ${["new", "confirmed", "ready"].includes(o.status) ? `<button class="btn btn-light" id="toManual">📮 شحن مع شركة تانية</button>` : ""}
       <button class="btn btn-light" data-print="a4">🖨️ فاتورة A4</button><button class="btn btn-light" data-print="80">🧾 فاتورة 80mm</button></div></div>
   </div>`;
   const close = () => w.remove();
+  w.addEventListener("change", e => { if (e.target.id === "carrierSel") $("#carrierOther", w).style.display = e.target.value === "__other" ? "" : "none"; });
   w.onclick = async e => {
     if (e.target === w || e.target.closest("[data-close]")) return close();
     const q = e.target.closest("[data-quick]"); if (q) { close(); return setStatus([o.id], q.dataset.quick); }
     const p = e.target.closest("[data-print]"); if (p) return printInvoices([o.id], p.dataset.print);
     if (e.target.id === "toBosta") { close(); return sendToBosta([o.id]); }
+    if (e.target.id === "toManual") { close(); return manualShip([o]); }
+    if (e.target.id === "paySave") {
+      const v = $("#paySel", w).value; if (v === o.payment_status) return;
+      const { error } = await DB.from("orders").update({ payment_status: v }).eq("id", o.id);
+      if (error) return toast("ما اتحفظش: " + error.message, true);
+      toast(`حالة الدفع اتغيّرت: ${PAY_STATUS[v]}`); close(); return route();
+    }
+    if (e.target.id === "shipSave") {
+      const carrier = readCarrier(w); if (!carrier) return toast("اكتب اسم شركة الشحن", true);
+      const { error } = await DB.from("orders").update({ carrier, tracking_no: $("#trackEdit", w).value.trim() || null }).eq("id", o.id);
+      toast(error ? "ما اتحفظش" : "بيانات الشحن اتحفظت ✓", !!error); if (!error) route();
+    }
     if (e.target.id === "stSave") {
       const s = $("#stSel", w).value; if (s === o.status) return;
       if (["cancelled", "returned"].includes(s) && !(await confirmBox(`تغيير الحالة لـ "${STATUS[s]}"؟ المخزون هيرجع للمنتجات.`, "تأكيد", true))) return;
@@ -782,6 +846,124 @@ function memberForm(m) {
     w.remove(); toast(m ? "الصلاحيات اتحفظت ✓" : "الموظف اتضاف ✓ — ابعتله الإيميل والباسورد ورابط لوحة التحكم"); viewTeam();
   };
   document.body.appendChild(w);
+}
+
+/* ================= محتوى الموقع ================= */
+async function viewContent() {
+  const main = $("#main");
+  main.innerHTML = `<div class="page-title"><h1>محتوى الموقع</h1></div><div class="muted">جاري التحميل…</div>`;
+  const { data: row } = await DB.from("site_content").select("data").eq("brand", CONFIG.BRAND).maybeSingle();
+  const D = JSON.parse(JSON.stringify(CONFIG.CONTENT_DEFAULTS || {}));
+  const saved = (row && row.data) || {};
+  if (saved.banners) delete D.banner;
+  const S = deepMerge(D, saved);
+  if (!Array.isArray(S.banners)) S.banners = S.banner ? [S.banner] : [];
+  delete S.banner;
+  const pair = (path, label, opts = {}) => {
+    const v = getPath(S, path) || {};
+    const tag = opts.area ? "textarea" : "input";
+    const val = k => esc(v[k] || "");
+    return `<div class="field"><label>${label}</label><div class="row">
+      ${opts.area ? `<textarea data-p="${path}.ar" rows="${opts.rows || 2}" placeholder="عربي">${val("ar")}</textarea>` : `<input data-p="${path}.ar" value="${val("ar")}" placeholder="عربي">`}
+      ${opts.area ? `<textarea data-p="${path}.en" rows="${opts.rows || 2}" dir="ltr" placeholder="English">${val("en")}</textarea>` : `<input data-p="${path}.en" dir="ltr" value="${val("en")}" placeholder="English">`}
+    </div>${opts.hint ? `<small class="muted">${opts.hint}</small>` : ""}</div>`;
+  };
+  const one = (path, label, opts = {}) => `<div class="field"><label>${label}</label><input data-p="${path}" value="${esc(getPath(S, path) || "")}" ${opts.ltr ? 'dir="ltr"' : ""} placeholder="${opts.ph || ""}">${opts.hint ? `<small class="muted">${opts.hint}</small>` : ""}</div>`;
+  const toggle = (path, label) => `<label style="display:flex;gap:.6rem;align-items:center;font-weight:700"><span class="switch"><input type="checkbox" data-p="${path}" ${getPath(S, path) !== false ? "checked" : ""}><span></span></span>${label}</label>`;
+  const img = (path, label) => { const u = getPath(S, path) || ""; return `<div class="field"><label>${label}</label>
+    <div class="imgs" data-img="${path}">${u ? `<div class="img-box" style="width:160px"><img src="${esc(u)}"><button type="button" data-rmimg="${path}">×</button></div>` : ""}
+    <label class="img-add" style="width:160px">${u ? "تغيير" : "+ صورة"}<input type="file" accept="image/*" data-upimg="${path}" class="hidden"></label></div>
+    <small class="muted">لو مفيش صورة، بيظهر الرسم الافتراضي أو صورة منتج.</small></div>`; };
+  const banners = () => S.banners.map((b, i) => `<div class="card" style="padding:1rem;margin-bottom:.8rem;background:#FAFBFC">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.6rem;flex-wrap:wrap">
+        <b>إعلان ${i + 1}</b>
+        <div style="display:flex;gap:.4rem;align-items:center">${toggle(`banners.${i}.show`, "ظاهر")}
+          <button type="button" class="btn btn-light btn-sm" data-mvban="${i}:-1" ${i === 0 ? "disabled" : ""}>↑</button>
+          <button type="button" class="btn btn-light btn-sm" data-mvban="${i}:1" ${i === S.banners.length - 1 ? "disabled" : ""}>↓</button>
+          <button type="button" class="btn btn-danger btn-sm" data-rmban="${i}">حذف</button></div></div>
+      ${pair(`banners.${i}.eyebrow`, "السطر الصغير")}
+      ${pair(`banners.${i}.title`, "العنوان", { area: true, rows: 2 })}
+      ${pair(`banners.${i}.text`, "النص", { area: true, rows: 2, hint: "اكتب <b dir=\"ltr\">{code}</b> في المكان اللي عايز كود الخصم يظهر فيه." })}
+      ${one(`banners.${i}.code`, "كود الخصم (اختياري)", { ltr: true, hint: "اعمل الكود نفسه من صفحة الكوبونات." })}
+      ${pair(`banners.${i}.btn`, "الزرار", { hint: "سيبه فاضي عشان الزرار يختفي." })}${one(`banners.${i}.btn.link`, "لينك الزرار", { ltr: true, ph: "shop.html?cat=..." })}
+      ${img(`banners.${i}.image`, "صورة الإعلان")}</div>`).join("") || `<p class="muted">مفيش إعلانات — دوس "إعلان جديد".</p>`;
+  const testi = () => (S.testimonials.items || []).map((t, i) => `<div class="card" style="padding:1rem;margin-bottom:.6rem;background:#FAFBFC">
+      ${pair(`testimonials.items.${i}.text`, `رأي ${i + 1}`, { area: true })}
+      ${pair(`testimonials.items.${i}.name`, "اسم العميل")}
+      <button type="button" class="btn btn-danger btn-sm" data-rmtesti="${i}">حذف الرأي ده</button></div>`).join("");
+
+  const draw = () => {
+    main.innerHTML = `<div class="page-title"><h1>محتوى الموقع</h1><div style="display:flex;gap:.5rem"><a class="btn btn-light" href="../index.html" target="_blank">فتح المتجر ↗</a><button class="btn btn-main" id="saveContent">حفظ التعديلات</button></div></div>
+    <p class="muted" style="margin-bottom:1rem;font-size:.9rem">كل نص ليه خانة <b>عربي</b> وخانة <b>English</b>. حط الكلمة بين نجمتين <b dir="ltr">*كده*</b> عشان تظهر بلون مميّز، واعمل سطر جديد في العنوان عشان ينزل سطر.</p>
+    <div class="form-grid">
+      <div class="card"><h3>الشريط اللي فوق</h3>${toggle("announce.show", "ظاهر")}
+        ${pair("announce", "النص", { hint: "سيبه فاضي عشان يظهر نص الشحن المجاني أوتوماتيك." })}</div>
+      <div class="card"><h3>أول الصفحة الرئيسية</h3>
+        ${pair("hero.eyebrow", "السطر الصغير اللي فوق العنوان")}
+        ${pair("hero.title", "العنوان الكبير", { area: true, rows: 2 })}
+        ${pair("hero.subtitle", "الوصف", { area: true, rows: 3 })}
+        ${pair("hero.btn1", "الزرار الأول")}${one("hero.btn1.link", "لينك الزرار الأول", { ltr: true, ph: "shop.html" })}
+        ${pair("hero.btn2", "الزرار التاني", { hint: "سيبه فاضي عشان الزرار يختفي." })}${one("hero.btn2.link", "لينك الزرار التاني", { ltr: true, ph: "shop.html?cat=..." })}
+        ${img("hero.image", "صورة أول الصفحة")}</div>
+      <div class="card"><h3>الإعلانات (البانرات) <span class="muted" style="font-weight:500;font-size:.85rem">— لو أكتر من واحد، بيلفّوا كل 6 ثواني</span></h3>
+        ${banners()}
+        <button type="button" class="btn btn-light btn-sm" id="addBanner">+ إعلان جديد</button></div>
+      <div class="card"><h3>آراء العملاء</h3>${toggle("testimonials.show", "ظاهرة")}
+        <div style="margin-top:.8rem">${testi()}</div>
+        <button type="button" class="btn btn-light btn-sm" id="addTesti">+ رأي جديد</button></div>
+      <div class="card"><h3>بيانات التواصل والسوشيال</h3>
+        <div class="row">${one("contact.phone", "التليفون", { ltr: true })}${one("contact.whatsapp", "رقم الواتساب (بالكود الدولي)", { ltr: true, ph: "2010xxxxxxxx" })}</div>
+        ${one("contact.email", "الإيميل", { ltr: true })}
+        ${pair("contact.address", "العنوان")}
+        ${pair("contact.hours", "مواعيد الرد")}
+        <div class="row3">${one("contact.instagram", "Instagram", { ltr: true, ph: "https://instagram.com/..." })}${one("contact.facebook", "Facebook", { ltr: true, ph: "https://facebook.com/..." })}${one("contact.tiktok", "TikTok", { ltr: true, ph: "https://tiktok.com/@..." })}</div></div>
+      <button class="btn btn-main" id="saveContent2" style="justify-self:start">حفظ التعديلات</button>
+    </div>`;
+  };
+  const collect = () => {
+    $$("[data-p]", main).forEach(el => setPath(S, el.dataset.p, el.type === "checkbox" ? el.checked : el.value.trim()));
+  };
+  draw();
+  main.oninput = null;
+  main.onclick = async e => {
+    const t = e.target;
+    if (t.id === "saveContent" || t.id === "saveContent2") {
+      collect();
+      t.disabled = true;
+      const { error } = await DB.from("site_content").update({ data: S, updated_at: new Date().toISOString() }).eq("brand", CONFIG.BRAND);
+      t.disabled = false;
+      return toast(error ? "ما اتحفظش: " + error.message : "المحتوى اتحفظ ✓ — هيظهر في الموقع على طول", !!error);
+    }
+    if (t.id === "addBanner") { collect(); S.banners.push({ show: true, eyebrow: { ar: "", en: "" }, title: { ar: "", en: "" }, text: { ar: "", en: "" }, code: "", btn: { ar: "", en: "", link: "shop.html" }, image: "" }); return draw(); }
+    const rb = t.closest("[data-rmban]"); if (rb) { if (!(await confirmBox("حذف الإعلان ده؟", "حذف", true))) return; collect(); S.banners.splice(+rb.dataset.rmban, 1); return draw(); }
+    const mb = t.closest("[data-mvban]"); if (mb) { collect(); const [i, d] = mb.dataset.mvban.split(":").map(Number); const j = i + d; [S.banners[i], S.banners[j]] = [S.banners[j], S.banners[i]]; return draw(); }
+    if (t.id === "addTesti") { collect(); S.testimonials.items = S.testimonials.items || []; S.testimonials.items.push({ text: { ar: "", en: "" }, name: { ar: "", en: "" } }); return draw(); }
+    const rt = t.closest("[data-rmtesti]"); if (rt) { collect(); S.testimonials.items.splice(+rt.dataset.rmtesti, 1); return draw(); }
+    const ri = t.closest("[data-rmimg]"); if (ri) { collect(); setPath(S, ri.dataset.rmimg, ""); return draw(); }
+  };
+  main.onchange = async e => {
+    const up = e.target.closest("[data-upimg]"); if (!up) return;
+    const f = up.files[0]; if (!f) return;
+    if (f.size > 5 * 1024 * 1024) return toast("الصورة أكبر من 5MB", true);
+    collect(); toast("جاري رفع الصورة…");
+    const ext = (f.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const path = `${CONFIG.BRAND}/content-${Date.now()}.${ext}`;
+    const { error } = await DB.storage.from("products").upload(path, f, { cacheControl: "31536000", contentType: f.type });
+    if (error) return toast("الصورة ما اترفعتش: " + error.message, true);
+    setPath(S, up.dataset.upimg, DB.storage.from("products").getPublicUrl(path).data.publicUrl);
+    draw(); toast("الصورة اترفعت — دوس حفظ التعديلات");
+  };
+}
+function getPath(o, p) { return p.split(".").reduce((a, k) => (a == null ? a : a[k]), o); }
+function setPath(o, p, v) {
+  const ks = p.split("."); let a = o;
+  ks.slice(0, -1).forEach((k, i) => { if (a[k] == null || typeof a[k] !== "object") a[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; a = a[k]; });
+  a[ks[ks.length - 1]] = v;
+}
+function deepMerge(base, over) {
+  if (Array.isArray(over)) return over;
+  if (over && typeof over === "object") { const out = base && typeof base === "object" && !Array.isArray(base) ? base : {}; for (const k in over) out[k] = deepMerge(out[k], over[k]); return out; }
+  return over === undefined ? base : over;
 }
 
 /* ================= Boot ================= */

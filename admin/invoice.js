@@ -20,7 +20,7 @@ function invoice(o) {
   const ref = `${CONFIG.ORDER_PREFIX}-${o.order_no}`;
   const date = new Date(o.created_at).toLocaleDateString("ar-EG", { year: "numeric", month: "long", day: "numeric" });
   const pay = o.payment_method === "cod" ? "الدفع عند الاستلام" : (o.payment_status === "paid" ? "مدفوع أونلاين" : "أونلاين — لم يتم الدفع");
-  const due = o.payment_method === "cod" ? +o.total : 0;
+  const due = o.payment_status === "paid" ? 0 : +o.total;
   const rows = o.items.map(i => `<tr><td>${esc(i.name)}<small>مقاس ${esc(i.size)}${i.color && colorName(i.color) ? " · " + esc(colorName(i.color)) : ""}</small></td><td>${i.qty}</td><td>${money(i.price)}</td><td>${money(i.qty * i.price)}</td></tr>`).join("");
   return `<section class="inv">
     <header>
@@ -30,7 +30,7 @@ function invoice(o) {
     <div class="cust">
       <div><h4>العميل</h4><b>${esc(o.customer_name)}</b><div dir="ltr" class="ltr">${esc(o.phone)}${o.phone2 ? " / " + esc(o.phone2) : ""}</div></div>
       <div><h4>عنوان التوصيل</h4><div>${esc(o.governorate)} — ${esc(o.city)}</div><div>${esc(o.address)}</div></div>
-      ${o.bosta_tracking ? `<div><h4>بوسطة</h4><div dir="ltr" class="ltr">${esc(o.bosta_tracking)}</div></div>` : ""}
+      ${o.carrier || o.bosta_tracking ? `<div><h4>الشحن: ${esc(o.carrier || "بوسطة")}</h4><div dir="ltr" class="ltr">${esc(o.tracking_no || o.bosta_tracking || "")}</div></div>` : ""}
     </div>
     <table><thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="totals">
