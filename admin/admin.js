@@ -384,14 +384,17 @@ async function viewProducts() {
 
 async function editProduct(id) {
   let p = id ? (PRODS.find(x => x.id === id) || (await DB.from("products").select("*").eq("id", id).maybeSingle()).data) : null;
-  p = p ? JSON.parse(JSON.stringify(p)) : { name: "", category: Object.keys(PROD_CATS)[0], price: "", old_price: null, tag: "", description: "", colors: [], images: [], stock: {}, active: true, sort: 0 };
+  p = p ? JSON.parse(JSON.stringify(p)) : { name: "", name_en: "", description_en: "", category: Object.keys(PROD_CATS)[0], price: "", old_price: null, tag: "", description: "", colors: [], images: [], stock: {}, active: true, sort: 0 };
   let sizes = Object.entries(p.stock || {});
   if (!sizes.length) sizes = [["", ""]];
   const w = document.createElement("div"); w.className = "modal-wrap";
   w.innerHTML = `<div class="modal">
     <div class="dr-head"><h2>${id ? "تعديل منتج" : "منتج جديد"}</h2><button class="x" data-close>×</button></div>
     <form class="form-grid" id="pf">
-      <div class="field"><label>اسم المنتج *</label><input name="name" required value="${esc(p.name)}"></div>
+      <div class="row">
+        <div class="field"><label>اسم المنتج *</label><input name="name" required value="${esc(p.name)}"></div>
+        <div class="field"><label>الاسم بالإنجليزي <span class="muted" style="font-weight:500">(للنسخة الإنجليزي)</span></label><input name="name_en" dir="ltr" value="${esc(p.name_en || "")}" placeholder="e.g. Satin evening dress"></div>
+      </div>
       <div class="row3">
         <div class="field"><label>القسم *</label><select name="category">${Object.entries(PROD_CATS).map(([k, v]) => `<option value="${k}" ${k === p.category ? "selected" : ""}>${v}</option>`).join("")}</select></div>
         <div class="field"><label>السعر (${CURRENCY}) *</label><input name="price" type="number" min="0" step="1" required value="${esc(p.price)}"></div>
@@ -401,7 +404,11 @@ async function editProduct(id) {
         <div class="field"><label>شارة على المنتج</label><select name="tag">${["", "جديد", "خصم"].map(t => `<option value="${t}" ${t === (p.tag || "") ? "selected" : ""}>${t || "من غير"}</option>`).join("")}</select></div>
         <div class="field"><label>الترتيب في المتجر</label><input name="sort" type="number" value="${esc(p.sort ?? 0)}"><small class="muted">الرقم الأصغر يظهر الأول</small></div>
       </div>
-      <div class="field"><label>الوصف</label><textarea name="description" rows="3">${esc(p.description)}</textarea></div>
+      <div class="row">
+        <div class="field"><label>الوصف</label><textarea name="description" rows="3">${esc(p.description)}</textarea></div>
+        <div class="field"><label>الوصف بالإنجليزي</label><textarea name="description_en" rows="3" dir="ltr">${esc(p.description_en || "")}</textarea></div>
+      </div>
+      <p class="muted" style="font-size:.82rem;margin-top:-.4rem">لو سبت الإنجليزي فاضي، النسخة الإنجليزي من الموقع هتعرض الاسم العربي.</p>
       <div class="field"><label>الصور <span class="muted" style="font-weight:500">(أول صورة هي الأساسية)</span></label>
         <div class="imgs" id="imgs"></div><input type="file" id="fileIn" accept="image/*" multiple class="hidden"></div>
       <div class="field"><label>المقاسات والمخزون</label>
@@ -492,8 +499,8 @@ async function editProduct(id) {
     for (const [s, q] of sizes) { if (String(s).trim()) stock[String(s).trim()] = Math.max(0, parseInt(q) || 0); }
     if (!Object.keys(stock).length) return toast("ضيف مقاس واحد على الأقل (أو اختار مقاس واحد)", true);
     const row = {
-      brand: CONFIG.BRAND, name: f.name.value.trim(), category: f.category.value, price: +f.price.value,
-      old_price: f.old_price.value ? +f.old_price.value : null, tag: f.tag.value || null, description: f.description.value.trim(),
+      brand: CONFIG.BRAND, name: f.name.value.trim(), name_en: f.name_en.value.trim() || null, category: f.category.value, price: +f.price.value,
+      old_price: f.old_price.value ? +f.old_price.value : null, tag: f.tag.value || null, description: f.description.value.trim(), description_en: f.description_en.value.trim() || null,
       sort: parseInt(f.sort.value) || 0, active: f.active.checked, colors: p.colors, images: p.images, stock,
     };
     const btn = $("#saveProd", w); btn.disabled = true;
@@ -591,7 +598,7 @@ async function viewCategories() {
     <div class="table-wrap"><table><thead><tr><th style="width:64px"></th><th>القسم</th><th>المنتجات</th><th>في القايمة</th><th>في الرئيسية</th><th>ظاهر</th><th>ترتيب</th><th></th></tr></thead>
     <tbody>${CATS.map((c, i) => `<tr style="cursor:default" data-key="${esc(c.key)}">
       <td>${c.image ? `<img class="thumb-sm" src="${esc(c.image)}">` : `<div class="thumb-sm"></div>`}</td>
-      <td><b>${esc(c.name)}</b></td><td>${count(c.key)}</td>
+      <td><b>${esc(c.name)}</b>${c.name_en ? `<div class="muted" style="font-size:.8rem" dir="ltr">${esc(c.name_en)}</div>` : ""}</td><td>${count(c.key)}</td>
       <td><label class="switch"><input type="checkbox" data-flag="show_in_menu" ${c.show_in_menu ? "checked" : ""}><span></span></label></td>
       <td><label class="switch"><input type="checkbox" data-flag="show_on_home" ${c.show_on_home ? "checked" : ""}><span></span></label></td>
       <td><label class="switch"><input type="checkbox" data-flag="active" ${c.active ? "checked" : ""}><span></span></label></td>
@@ -656,6 +663,7 @@ function editCategory(c) {
     w.innerHTML = `<div class="modal sm"><div class="dr-head"><h2>تعديل القسم</h2><button class="x" data-close>×</button></div>
       <form class="form-grid" id="cf2">
         <div class="field"><label>اسم القسم</label><input name="name" required value="${esc(c.name)}"></div>
+        <div class="field"><label>الاسم بالإنجليزي <span class="muted" style="font-weight:500">(للنسخة الإنجليزي)</span></label><input name="name_en" dir="ltr" value="${esc(c.name_en || "")}" placeholder="e.g. Dresses"></div>
         <div class="field"><label>صورة القسم <span class="muted" style="font-weight:500">(بتظهر في الصفحة الرئيسية — لو مفيش، بتظهر صورة أول منتج)</span></label>
           <div class="imgs">${image ? `<div class="img-box"><img src="${esc(image)}"><button type="button" data-rmimg>×</button></div>` : ""}
           <label class="img-add" for="catImg">${image ? "تغيير" : "+ صورة"}</label></div>
@@ -674,7 +682,7 @@ function editCategory(c) {
     };
     $("#cf2", w).onsubmit = async ev => {
       ev.preventDefault();
-      const { error } = await DB.from("categories").update({ name: ev.target.name.value.trim(), image: image || null }).eq("brand", CONFIG.BRAND).eq("key", c.key);
+      const { error } = await DB.from("categories").update({ name: ev.target.name.value.trim(), name_en: ev.target.name_en.value.trim() || null, image: image || null }).eq("brand", CONFIG.BRAND).eq("key", c.key);
       if (error) return toast("ما اتحفظش: " + error.message, true);
       w.remove(); toast("القسم اتحفظ ✓"); viewCategories();
     };
