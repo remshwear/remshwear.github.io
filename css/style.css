@@ -278,3 +278,8 @@ html[dir="ltr"] [style*="text-align:right"],html[dir="ltr"] [style*="text-align:
 html[dir="ltr"] input[dir="ltr"]{text-align:left!important}
 html[dir="ltr"] .opt-row .qty{flex-direction:row-reverse}
 html[dir="ltr"] .cart-item>div:last-child{text-align:right!important}
+
+/* ===== Ads slider ===== */
+.ad-dots{display:flex;justify-content:center;gap:.5rem;margin-top:1rem}
+.ad-dots button{width:10px;height:10px;border-radius:50%;background:rgba(127,127,127,.35);transition:.2s}
+.ad-dots button.on{background:var(--emerald);width:26px;border-radius:6px}
