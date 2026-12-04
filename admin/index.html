@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>لوحة التحكم | Remsh Wear</title>
+<link rel="icon" href="../images/logo-emerald.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="admin.css">
+<style>:root{--side:#0F5B4A;--side-text:#F3EAD8;--main:#0F5B4A;--main-text:#FFFFFF;--accent:#FFD60A;--accent-text:#0A4337}</style>
+</head>
+<body>
+<div class="login hidden" id="login">
+  <form class="login-card" id="loginForm">
+    <img src="../images/logo-emerald.png" alt="Remsh Wear">
+    <h1>لوحة تحكم Remsh Wear</h1>
+    <div class="form-grid">
+      <div class="field"><label>الإيميل</label><input name="email" type="email" required autocomplete="username" dir="ltr"></div>
+      <div class="field"><label>الباسورد</label><input name="password" type="password" required autocomplete="current-password" dir="ltr"></div>
+    </div>
+    <p class="login-err" id="loginErr"></p>
+    <button class="btn btn-main btn-block">دخول</button>
+  </form>
+</div>
+
+<div class="app hidden" id="app">
+  <aside class="side">
+    <div class="side-logo"><img src="../images/logo-cream.png" alt="Remsh Wear"><span>لوحة التحكم</span></div>
+    <a class="nav-item" href="#dashboard" data-go="dashboard"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg> الرئيسية</a>
+    <a class="nav-item" href="#orders" data-go="orders" data-perm="orders"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg> الأوردرات <span class="badge hidden" id="bNew"></span></a>
+    <a class="nav-item" href="#orders?status=ready" data-go="orders?status=ready" data-perm="orders"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg> جاهز للشحن <span class="badge hidden" id="bReady"></span></a>
+    <a class="nav-item" href="#products" data-go="products" data-perm="products"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg> المنتجات</a>
+    <a class="nav-item" href="#categories" data-go="categories" data-perm="categories"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg> الأقسام</a>
+    <a class="nav-item" href="#shipping" data-go="shipping" data-perm="settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="3"/><path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/></svg> الشحن والدفع</a>
+    <a class="nav-item" href="#coupons" data-go="coupons" data-perm="settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg> الكوبونات</a>
+    <a class="nav-item" href="#team" data-go="team" data-perm="owner"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21.5 20a6.5 6.5 0 0 0-4-6"/></svg> الفريق والصلاحيات</a>
+    <div class="side-foot">
+      <a class="nav-item" href="../index.html" target="_blank"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg> فتح المتجر</a>
+      <button class="nav-item" id="logoutBtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l-5-5 5-5M5 12h11"/></svg> خروج</button>
+      <small style="opacity:.55;padding:0 .9rem;word-break:break-all" id="meEmail"></small>
+    </div>
+  </aside>
+  <div>
+    <div class="topbar"><img src="../images/logo-cream.png" alt=""><button id="menuBtn" aria-label="القائمة"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></div>
+    <main class="main" id="main"></main>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="../js/vendor/supabase.js"></script>
+<script src="../js/config.js"></script>
+<script src="../js/data.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
