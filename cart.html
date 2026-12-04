@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>السلة | Remsh Wear</title>
+<meta name="description" content="Remsh Wear — براند مصري لِبس الستات: فساتين، عبايات، بلوزات وأطقم.">
+<meta name="theme-color" content="#0F5B4A">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=El+Messiri:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="images/logo-emerald.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="cart">
+<section class="page-hero"><div class="container"><h1>سلة المشتريات</h1><div class="crumbs"><a href="index.html">الرئيسية</a> / السلة</div></div></section>
+<section class="section"><div class="container cart-layout">
+  <div id="cartItems"></div>
+  <aside class="summary">
+    <h3>ملخص الطلب</h3>
+    <div class="sum-row"><span>المجموع</span><span id="sumSub"></span></div>
+    <div class="sum-row"><span>الخصم</span><span id="sumDisc"></span></div>
+    <div class="sum-row"><span>الشحن</span><span id="sumShip"></span></div>
+    <div class="coupon"><input id="couponIn" placeholder="كود الخصم"><button id="couponBtn">تطبيق</button></div>
+    <div class="sum-row total"><span>الإجمالي</span><span id="sumTotal"></span></div>
+    <p id="shipNote" style="font-size:.85rem;color:var(--canary);margin-bottom:1rem"></p>
+    <button class="btn btn-accent btn-block" id="checkout">إتمام الطلب على واتساب</button>
+  </aside>
+</div></section>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

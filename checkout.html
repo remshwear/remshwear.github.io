@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>إتمام الطلب | Remsh Wear</title>
+<meta name="description" content="Remsh Wear — براند مصري لِبس الستات: فساتين، عبايات، بلوزات وأطقم.">
+<meta name="theme-color" content="#0F5B4A">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=El+Messiri:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="images/logo-emerald.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="checkout">
+<section class="page-hero"><div class="container"><h1>إتمام الطلب</h1><div class="crumbs"><a href="index.html">الرئيسية</a> / <a href="cart.html">السلة</a> / إتمام الطلب</div></div></section>
+<section class="section"><form class="container cart-layout" id="checkoutForm" novalidate>
+  <div id="checkoutWrap" style="display:contents">
+  <div class="form" style="align-content:start">
+    <h3>بيانات التوصيل</h3>
+    <div class="form-row">
+      <div class="field"><label>الاسم بالكامل *</label><input name="name" required autocomplete="name"></div>
+      <div class="field"><label>رقم الموبايل *</label><input name="phone" type="tel" required placeholder="01xxxxxxxxx" autocomplete="tel" dir="ltr" style="text-align:right"></div>
+    </div>
+    <div class="form-row">
+      <div class="field"><label>رقم تاني (اختياري)</label><input name="phone2" type="tel" dir="ltr" style="text-align:right"></div>
+      <div class="field"><label>الإيميل (اختياري)</label><input name="email" type="email" autocomplete="email"></div>
+    </div>
+    <div class="form-row">
+      <div class="field"><label>المحافظة *</label><select name="governorate" id="govSel" required><option value="">جاري التحميل…</option></select></div>
+      <div class="field"><label>المنطقة / المدينة *</label><input name="city" required placeholder="مثلاً: مدينة نصر"></div>
+    </div>
+    <div class="field"><label>العنوان بالتفصيل *</label><textarea name="address" rows="2" required placeholder="الشارع، رقم العمارة، الدور، الشقة، علامة مميزة"></textarea></div>
+    <div class="field"><label>ملاحظات للطلب (اختياري)</label><input name="notes" placeholder="مثلاً: كلّميني قبل التوصيل"></div>
+    <h3 style="margin-top:.5rem">طريقة الدفع</h3>
+    <div id="payOpts" class="pay-opts"></div>
+  </div>
+  <aside class="summary">
+    <h3>ملخص الطلب</h3>
+    <div id="coItems" class="co-items"></div>
+    <div class="sum-row"><span>المجموع</span><span id="sumSub"></span></div>
+    <div class="sum-row"><span>الخصم</span><span id="sumDisc"></span></div>
+    <div class="sum-row"><span>الشحن</span><span id="sumShip"></span></div>
+    <div class="coupon"><input id="couponIn" placeholder="كود الخصم"><button type="button" id="couponBtn">تطبيق</button></div>
+    <div class="sum-row total"><span>الإجمالي</span><span id="sumTotal"></span></div>
+    <p id="shipNote" style="font-size:.85rem;margin-bottom:1rem"></p>
+    <p id="formError" style="font-size:.9rem;font-weight:700;margin-bottom:.8rem;color:#ffb4a8"></p>
+    <button class="btn btn-accent btn-block" id="placeBtn">تأكيد الطلب</button>
+  </aside>
+  </div>
+</form></section>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

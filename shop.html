@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>المتجر | Remsh Wear</title>
+<meta name="description" content="Remsh Wear — براند مصري لِبس الستات: فساتين، عبايات، بلوزات وأطقم.">
+<meta name="theme-color" content="#0F5B4A">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=El+Messiri:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="images/logo-emerald.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-page="shop">
+<section class="page-hero"><div class="container"><h1 id="pageTitle">المتجر</h1><div class="crumbs"><a href="index.html">الرئيسية</a> / المتجر</div></div></section>
+<section class="section"><div class="container shop-layout">
+  <aside class="filters">
+    <div class="filter-group"><h3>بحث</h3><div class="field"><input id="searchInput" placeholder="اكتبي اسم المنتج…"></div></div>
+    <div class="filter-group"><h3>القسم</h3><div class="chip-list" id="catChips"></div></div>
+    <div class="filter-group"><h3>السعر</h3><input type="range" class="range" id="priceRange" min="0" step="50"><div class="range-val" id="rangeVal"></div></div>
+  </aside>
+  <div>
+    <div class="shop-top"><span id="resultCount" style="color:var(--muted)"></span>
+      <select class="select" id="sortSel"><option value="default">الترتيب الافتراضي</option><option value="low">السعر: من الأقل</option><option value="high">السعر: من الأعلى</option><option value="sale">العروض بس</option></select></div>
+    <div class="grid" id="shopGrid"></div>
+  </div>
+</div></section>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
