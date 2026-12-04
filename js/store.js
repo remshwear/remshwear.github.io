@@ -18,17 +18,19 @@ async function loadCatalog() {
     if (error) throw error;
     if (cats && cats.length) {
       Object.keys(CATEGORIES).forEach(k => { if (k !== "all") delete CATEGORIES[k]; });
-      cats.forEach(c => CATEGORIES[c.key] = c.name);
+      const en = window.I18N && I18N.lang === "en";
+      cats.forEach(c => { if (en && c.name_en) c.name = c.name_en; CATEGORIES[c.key] = c.name; });
       window.CATEGORY_META = cats;
     }
     const mapped = (rows || []).map((r, i) => ({
-      id: r.id, name: r.name, cat: r.category,
+      id: r.id, name: (window.I18N && I18N.lang === "en" && r.name_en) || r.name, cat: r.category,
       shape: CONFIG.SHAPE_BY_CATEGORY[r.category] || Object.values(CONFIG.SHAPE_BY_CATEGORY)[0],
       price: +r.price, old: r.old_price ? +r.old_price : null, tag: r.tag || "",
       bg: CONFIG.PLACEHOLDER_COLORS[i % CONFIG.PLACEHOLDER_COLORS.length],
       colors: r.colors?.length ? r.colors : ["#888888"],
       sizes: Object.keys(r.stock || {}), stock: r.stock || {},
-      image: r.images?.[0] || "", images: r.images || [], desc: r.description || "",
+      image: r.images?.[0] || "", images: r.images || [],
+      desc: (window.I18N && I18N.lang === "en" && r.description_en) || r.description || "",
     }));
     PRODUCTS.splice(0, PRODUCTS.length, ...mapped);
     if (st) {

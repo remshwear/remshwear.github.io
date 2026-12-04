@@ -53,7 +53,7 @@ const COLOR_PRESETS = [
 function colorHex(c) { const s = String(c || ""); return s.includes("|") ? s.split("|")[1] : s; }
 function colorName(c) {
   const s = String(c || "");
-  if (s.includes("|")) return s.split("|")[0];
   const p = COLOR_PRESETS.find(([, h]) => h.toLowerCase() === s.toLowerCase());
-  return p ? p[0] : "";
+  const name = s.includes("|") ? s.split("|")[0] : (p ? p[0] : "");
+  return window.I18N ? I18N.t(name) : name;
 }

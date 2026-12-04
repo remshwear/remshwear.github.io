@@ -68,6 +68,7 @@ function renderChrome() {
     <a href="index.html" class="logo"><img src="images/logo-cream.png" alt="Remsh Wear"></a>
     <ul class="nav-links" id="navLinks">${links.map(([h,t,on]) => `<li><a href="${h}" class="${on?"active":""}">${t}</a></li>`).join("")}</ul>
     <div class="nav-actions">
+      <button class="icon-btn lang-btn" id="langBtn" aria-label="Language" title="${window.I18N && I18N.lang === "en" ? "العربية" : "English"}">${window.I18N && I18N.lang === "en" ? "ع" : "EN"}</button>
       <a href="shop.html" class="icon-btn" aria-label="بحث">${ICON.search}</a>
       <a href="cart.html" class="icon-btn" aria-label="السلة">${ICON.bag}<span class="cart-count" id="cartCount">0</span></a>
       <button class="icon-btn menu-toggle" id="menuToggle" aria-label="القائمة">${ICON.menu}</button>
@@ -90,6 +91,7 @@ function renderChrome() {
   document.body.insertAdjacentHTML("afterbegin", header);
   document.body.insertAdjacentHTML("beforeend", footer);
   $("#menuToggle").onclick = () => $("#navLinks").classList.toggle("open");
+  $("#langBtn").onclick = () => window.I18N && I18N.toggle();
 }
 
 /* ---------- Cart (localStorage) ---------- */
@@ -144,9 +146,10 @@ function bindCards(root) {
 
 /* ---------- Pages ---------- */
 function initHome() {
-  $("#heroArt1").innerHTML = art(PRODUCTS[0]);
-  $("#heroArt2").innerHTML = art(PRODUCTS[2]);
-  $("#bannerArt").innerHTML = art(PRODUCTS[1], 1);
+  const ph = i => PRODUCTS[i] || PRODUCTS[0] || { name: CONFIG.BRAND_NAME, image: "", shape: Object.values(CONFIG.SHAPE_BY_CATEGORY)[0], bg: CONFIG.PLACEHOLDER_COLORS[i % CONFIG.PLACEHOLDER_COLORS.length] };
+  $("#heroArt1").innerHTML = art(ph(0));
+  $("#heroArt2").innerHTML = art(ph(2));
+  $("#bannerArt").innerHTML = art(ph(1), 1);
   const homeCats = (window.CATEGORY_META ? CATEGORY_META.filter(c => c.show_on_home)
     : Object.keys(CATEGORIES).filter(k => k !== "all").slice(0, 4).map(k => ({ key: k, name: CATEGORIES[k] }))).slice(0, 8);
   $("#cats").innerHTML = homeCats.map((c, i) => {
@@ -157,6 +160,7 @@ function initHome() {
   }).join("");
   if (!homeCats.length) $("#cats").closest(".section").style.display = "none";
   const g = $("#featured"); g.innerHTML = PRODUCTS.slice(0, 8).map(card).join(""); bindCards(g);
+  if (!PRODUCTS.length) g.closest(".section").style.display = "none";
   $("#nlForm").onsubmit = e => { e.preventDefault(); e.target.reset(); toast("اشتركتي بنجاح، استني عروضنا!"); };
 }
 
