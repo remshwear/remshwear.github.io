@@ -55,6 +55,10 @@ function art(p, variant = 0) {
 
 /* ---------- Header & Footer ---------- */
 function annHTML() {
+  if (window.SITE && SITE.announce && SITE.announce.show === false) return "";
+  const AL = window.SITE && Array.isArray(SITE.announces) && typeof pickL === "function"
+    ? SITE.announces.filter(a => a && a.show !== false && pickL(a)) : [];
+  if (AL.length) return `<div class="announce ann-rot">${AL.map((a, i) => `<span class="${i ? "" : "on"}">${fmtContent(pickL(a), "<b>$1</b>")}</span>`).join("")}</div>`;
   const A = window.SITE && SITE.announce;
   if (A && A.show === false) return "";
   const custom = A && typeof pickL === "function" ? pickL(A) : "";
@@ -78,6 +82,7 @@ function renderChrome() {
     <div class="nav-actions">
       <button class="icon-btn lang-btn" id="langBtn" aria-label="Language" title="${window.I18N && I18N.lang === "en" ? "العربية" : "English"}">${window.I18N && I18N.lang === "en" ? "ع" : "EN"}</button>
       <a href="shop.html" class="icon-btn" aria-label="بحث">${ICON.search}</a>
+      ${typeof STORE !== "undefined" && STORE.loyalty && STORE.loyalty.enabled ? `<a href="account.html" class="icon-btn" aria-label="حسابي"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></a>` : ""}
       <a href="cart.html" class="icon-btn" aria-label="السلة">${ICON.bag}<span class="cart-count" id="cartCount">0</span></a>
       <button class="icon-btn menu-toggle" id="menuToggle" aria-label="القائمة">${ICON.menu}</button>
     </div>
@@ -252,6 +257,7 @@ function initCart() {
       $(".coupon").style.display = "none"; $("#sumShip").textContent = "حسب المحافظة";
       $("#sumTotal").textContent = money(sub); $("#shipNote").textContent = "";
       $("#checkout").textContent = "كمّل الطلب"; $("#checkout").disabled = !items.length; $("#checkout").style.opacity = items.length ? 1 : .5;
+      if (window.G) G.cart(sub);
       return { items, sub, disc: 0, ship: 0 };
     }
     $("#sumSub").textContent = money(sub);
@@ -300,4 +306,5 @@ document.addEventListener("DOMContentLoaded", async () => {
   const page = document.body.dataset.page;
   ({ home: initHome, shop: initShop, product: initProduct, cart: initCart, contact: initContact, checkout: initCheckout, success: initSuccess }[page] || (() => {}))();
   if (typeof applyContent === "function") applyContent();
+  if (window.G) G.boot();
 });

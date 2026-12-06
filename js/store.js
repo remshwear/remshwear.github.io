@@ -3,7 +3,7 @@
 const DB = (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && window.supabase)
   ? window.supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY)
   : null;
-let STORE = { codEnabled: true, onlineEnabled: false, zones: {}, governorates: [] };
+let STORE = { codEnabled: true, onlineEnabled: false, zones: {}, governorates: [], tiers: [], lowStock: 5, loyalty: {} };
 
 /* ---------- تحميل المنتجات من قاعدة البيانات ---------- */
 async function loadCatalog() {
@@ -38,6 +38,10 @@ async function loadCatalog() {
     if (st) {
       FREE_SHIPPING_FROM = st.free_shipping_from ? +st.free_shipping_from : Infinity;
       STORE.codEnabled = st.cod_enabled; STORE.onlineEnabled = st.online_enabled;
+      if (Array.isArray(st.discount_tiers)) STORE.tiers = st.discount_tiers;
+      if (st.low_stock_badge != null) STORE.lowStock = +st.low_stock_badge;
+      STORE.loyalty = { enabled: !!st.loyalty_enabled, perEgp: +st.points_per_egp || 0, value: +st.point_value || 0,
+                        min: +st.min_redeem || 0, maxPct: +st.max_redeem_pct || 0 };
     }
   } catch (e) {
     console.error("catalog load failed, using local data.js", e);
@@ -55,6 +59,7 @@ function friendlyError(msg = "") {
     BAD_GOVERNORATE: "اختار المحافظة", EMPTY_CART: "السلة فاضية", BAD_COUPON: "كود الخصم مش صحيح",
     PRODUCT_NOT_FOUND: "فيه منتج في السلة مبقاش متاح، شيله وكمّل", BAD_SIZE: "فيه مقاس مبقاش متاح، راجع السلة",
     PAYMENT_DISABLED: "طريقة الدفع دي مش متاحة دلوقتي",
+    POINTS_NOT_ENOUGH: "رصيد النقاط مش كفاية", POINTS_MIN: "عدد النقاط أقل من الحد الأدنى",
   };
   for (const k in map) if (m.includes(k)) return map[k];
   return "حصلت مشكلة، جرّب تاني بعد شوية";
@@ -84,21 +89,58 @@ async function initCheckout() {
   $("#payOpts").innerHTML = pays.map(([v, t, d], i) =>
     `<label class="pay-opt"><input type="radio" name="pay" value="${v}" ${i === 0 ? "checked" : ""}><span><b>${t}</b><small>${d}</small></span></label>`).join("");
 
-  let couponPct = 0;
+  let couponPct = 0, loy = null, usePts = false;
+  const L = STORE.loyalty || {};
+  if (L.enabled) {
+    try {
+      const { data: { session } } = await DB.auth.getSession();
+      if (session) { const r = await DB.rpc("my_loyalty", { p_brand: CONFIG.BRAND }); loy = r.data || null; }
+    } catch {}
+  }
+  // ملء البيانات من آخر طلب
+  if (loy) {
+    const fm = $("#checkoutForm"), pf = loy.profile || {}, la = loy.last_address || {};
+    const fill = (n, v) => { const el = fm.elements[n]; if (el && !el.value && v) el.value = v; };
+    fill("name", pf.name); fill("phone", pf.phone); fill("email", loy.email);
+    fill("city", la.city); fill("address", la.address); fill("phone2", la.phone2);
+    if (la.governorate && !$("#govSel").value) $("#govSel").value = la.governorate;
+  }
+  $("#sumDisc").closest(".sum-row").insertAdjacentHTML("afterend", `<div class="sum-row" id="rowPts" style="display:none"><span>خصم النقاط</span><span id="sumPts"></span></div>`);
+  $(".summary .coupon").insertAdjacentHTML("beforebegin", `<div id="ptsBox"></div>`);
   const lines = items.map(it => ({ it, p: PRODUCTS.find(x => x.id === it.id) })).filter(x => x.p);
   $("#coItems").innerHTML = lines.map(({ it, p }) =>
     `<div class="co-line"><span>${p.name} <small>(${it.size}${colorName(it.color) ? " · " + colorName(it.color) : ""}) × ${it.qty}</small></span><span>${money(p.price * it.qty)}</span></div>`).join("");
 
+  let ptsUse = 0, earn = 0;
   function totals() {
     const sub = lines.reduce((s, { it, p }) => s + p.price * it.qty, 0);
-    const disc = Math.round(sub * couponPct / 100);
+    const tier = window.G ? G.tierPct(sub) : 0, pct = Math.max(couponPct, tier);
+    const disc = Math.round(sub * pct / 100);
+    $("#sumDisc").previousElementSibling.textContent = !pct ? "الخصم" : couponPct && couponPct >= tier ? `الخصم (كود ${couponPct}%)` : `خصم الطلب (${pct}%)`;
+    // النقاط (نفس حسبة السيرفر)
+    let pd = 0; ptsUse = 0;
+    if (loy && usePts && L.value > 0) {
+      const maxp = Math.floor((sub - disc) * L.maxPct / 100 / L.value);
+      ptsUse = Math.min(+loy.balance, maxp); pd = Math.floor(ptsUse * L.value); ptsUse = Math.ceil(pd / L.value);
+      if (ptsUse < L.min || pd <= 0) { ptsUse = 0; pd = 0; }
+    }
+    $("#rowPts").style.display = pd ? "" : "none"; $("#sumPts").textContent = `- ${money(pd)}`;
+    earn = L.enabled ? Math.floor((sub - disc - pd) * L.perEgp) : 0;
+    const bal = loy ? +loy.balance : 0;
+    $("#ptsBox").innerHTML = !L.enabled ? "" : loy
+      ? (bal >= L.min ? `<label class="pts-use"><input type="checkbox" id="usePts" ${usePts ? "checked" : ""}><span>استخدام نقاطي <small>الرصيد ${bal.toLocaleString("en-US")} نقطة (= ${money(Math.floor(bal * L.value))})${usePts && ptsUse ? ` · هيتخصم ${ptsUse.toLocaleString("en-US")} نقطة` : ""}</small></span></label>`
+                       : `<p class="pts-line">رصيدك ${bal.toLocaleString("en-US")} نقطة · النقط بتتخصم من ${L.min} نقطة</p>`)
+        + (earn > 0 ? `<p class="pts-line">🎁 ${earn.toLocaleString("en-US")} نقطة هدية مع الطلب ده، بتتضاف لما يوصل</p>` : "")
+      : (earn > 0 ? `<a class="pts-login" href="account.html?next=checkout.html">🎁 ${earn.toLocaleString("en-US")} نقطة هدية مع الطلب ده · الدخول بالإيميل</a>` : "");
+    const u = $("#usePts"); if (u) u.onchange = () => { usePts = u.checked; totals(); };
+    const fd = pd;
     const g = STORE.governorates.find(x => x.name === $("#govSel").value);
     let ship = g ? (STORE.zones[g.zone] ?? null) : null;
     if (ship !== null && sub - disc >= FREE_SHIPPING_FROM) ship = 0;
     $("#sumSub").textContent = money(sub);
     $("#sumDisc").textContent = disc ? `- ${money(disc)}` : money(0);
     $("#sumShip").textContent = ship === null ? "اختار المحافظة" : ship === 0 ? "مجاني" : money(ship);
-    $("#sumTotal").textContent = money(sub - disc + (ship || 0));
+    $("#sumTotal").textContent = money(sub - disc - fd + (ship || 0));
     const left = FREE_SHIPPING_FROM - (sub - disc);
     $("#shipNote").textContent = isFinite(left) && left > 0 ? `فاضل ${money(left)} على الشحن المجاني` : "";
   }
@@ -124,6 +166,7 @@ async function initCheckout() {
       p_items: lines.map(({ it }) => ({ id: it.id, size: it.size, color: it.color, qty: it.qty })),
       p_payment: payment,
       p_coupon: couponPct ? $("#couponIn").value.trim() : null,
+      p_points: ptsUse,
     });
     if (error) {
       toast(friendlyError(error.message)); $("#formError").textContent = friendlyError(error.message);
@@ -135,7 +178,7 @@ async function initCheckout() {
       const { data: pay, error: payErr } = await DB.functions.invoke("paymob-intention", { body: { orderId: data.id } });
       if (!payErr && pay?.url) { location.href = pay.url; return; }
     }
-    location.href = `order-success.html?id=${data.id}`;
+    location.href = `order-success.html?id=${data.id}${data.points_earned ? `&pts=${data.points_earned}` : ""}`;
   };
 }
 
@@ -152,6 +195,8 @@ async function initSuccess() {
   else if (data.payment_status === "paid") s.textContent = "تم الدفع أونلاين بنجاح ✓";
   else if (data.payment_status === "failed") { s.textContent = "الدفع ما اكتملش، والأوردر اتلغى. تقدر تطلب تاني أو تختار الدفع عند الاستلام."; $("#successTitle").textContent = "الدفع ما تمّش"; }
   else s.textContent = "جاري تأكيد الدفع… حدّث الصفحة بعد دقيقة";
+  const pts = +new URLSearchParams(location.search).get("pts");
+  if (pts > 0 && data.payment_status !== "failed") s.insertAdjacentHTML("afterend", `<p class="pts-line" style="margin-top:.6rem">🎁 ${pts.toLocaleString("en-US")} نقطة هدية هتتضاف لحسابك لما الأوردر يوصل</p>`);
 }
 
 /* ---------- محتوى الموقع من لوحة التحكم ---------- */
