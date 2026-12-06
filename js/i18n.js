@@ -172,7 +172,7 @@
     [/^الرصيد ([\d,]+) نقطة \(= (.+?)\)(?: · هيتخصم ([\d,]+) نقطة)?$/, (m, a, b, c) => `Balance ${a} points (= ${tr(b)})${c ? ` · ${c} points will be used` : ""}`],
     [/^رصيدك ([\d,]+) نقطة · النقط بتتخصم من ([\d,]+) نقطة$/, "Your balance: $1 points · points can be used from $2"],
     [/^الدخول بالإيميل بيجمعلك نقط مع كل طلب: كل 1 ج = ([\d.]+) نقطة، وكل 100 نقطة = (.+) خصم على الطلب الجاي\.$/, "Log in with your email to earn points on every order: 1 EGP = $1 points, and every 100 points = $2 off your next order."],
-    [/^بعتنا كود على (.+) \(ممكن يكون في فولدر الـ Spam\)$/, (m, a) => `We sent a code to ${a} (check your Spam folder too)`],
+    [/^بعتنا إيميل على (.+) فيه كود الدخول أو لينك تدوس عليه \(ممكن يكون في فولدر الـ Spam\)$/, (m, a) => `We emailed ${a} a login code or link (check your Spam folder too)`],
     [/^= (.+) خصم$/, "= $1 off"],
     [/^\+ ([\d,]+) نقطة في الطريق، هتتضاف لما الأوردر يوصلك$/, "+ $1 points on the way, added when your order is delivered"],
     [/^كل 1 ج = ([\d.]+) نقطة لما الأوردر يوصل$/, "1 EGP = $1 points when the order is delivered"],

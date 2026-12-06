@@ -162,7 +162,11 @@ var G = {
     if (!DB) { box.innerHTML = `<div class="empty"><h3>الحسابات مش متاحة دلوقتي</h3></div>`; return; }
     if (!this.L().enabled) { box.innerHTML = `<div class="empty"><h3>برنامج النقاط هيبدأ قريب</h3><a href="shop.html" class="btn btn-primary" style="margin-top:1rem">رجوع للمتجر</a></div>`; return; }
     const { data: { session } } = await DB.auth.getSession();
-    session ? this.dash() : this.login();
+    if (session) {
+      const next = new URLSearchParams(location.search).get("next");
+      if (next && /^[a-z-]+\.html$/.test(next)) { location.href = next; return; }
+      this.dash();
+    } else this.login();
   },
   login() {
     const box = $("#acct"), l = this.L();
@@ -188,11 +192,13 @@ var G = {
       e.preventDefault(); err();
       email = e.target.email.value.trim().toLowerCase();
       const b = e.target.querySelector("button"); b.disabled = true; b.textContent = "جاري الإرسال…";
-      const { error } = await DB.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+      const next = new URLSearchParams(location.search).get("next");
+      const back = location.origin + location.pathname + (next && /^[a-z-]+\.html$/.test(next) ? "?next=" + next : "");
+      const { error } = await DB.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: back } });
       b.disabled = false; b.textContent = "ابعتلي كود الدخول";
       if (error) { console.error(error); return err(/rate|seconds/i.test(error.message) ? "الإرسال هيبقى متاح تاني بعد دقيقة" : "مقدرناش نبعت الكود دلوقتي، المحاولة تاني بعد شوية"); }
       $("#otpEmail").hidden = true; $("#otpCode").hidden = false;
-      $("#otpSent").textContent = `بعتنا كود على ${email} (ممكن يكون في فولدر الـ Spam)`;
+      $("#otpSent").textContent = `بعتنا إيميل على ${email} فيه كود الدخول أو لينك تدوس عليه (ممكن يكون في فولدر الـ Spam)`;
       $("#otpCode").code.focus();
     };
     $("#otpBack").onclick = () => { $("#otpEmail").hidden = false; $("#otpCode").hidden = true; err(); };
