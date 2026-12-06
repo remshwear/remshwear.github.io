@@ -99,15 +99,15 @@ async function enter(user) {
   $$(".nav-item[data-perm]").forEach(a => a.classList.toggle("hidden", !a.dataset.perm.split(",").some(can)));
   await loadCats();
   const startView = (location.hash.slice(1) || "dashboard").split("?")[0];
-  if (VIEW_PERM[startView] && !can(VIEW_PERM[startView])) history.replaceState(null, "", "#dashboard");
+  if (VIEW_PERM[startView] && !VIEW_PERM[startView].split(",").some(can)) history.replaceState(null, "", "#dashboard");
   if (can("orders")) listenNewOrders();
   route();
 }
 async function logout() { await DB.auth.signOut(); location.reload(); }
 
 /* ================= التنقّل ================= */
-const VIEWS = { dashboard: viewDashboard, orders: viewOrders, products: viewProducts, shipping: viewShipping, coupons: viewCoupons, categories: viewCategories, team: viewTeam, content: viewContent };
-const VIEW_PERM = { content: "settings", orders: "orders", products: "products", shipping: "settings", coupons: "settings", categories: "categories", team: "owner" };
+const VIEWS = { dashboard: viewDashboard, orders: viewOrders, products: viewProducts, shipping: viewShipping, coupons: viewCoupons, categories: viewCategories, team: viewTeam, content: viewContent, offers: viewOffers, customers: viewCustomers };
+const VIEW_PERM = { offers: "settings", customers: "orders,settings", content: "settings", orders: "orders", products: "products", shipping: "settings", coupons: "settings", categories: "categories", team: "owner" };
 function go(hash) { location.hash = hash; }
 window.addEventListener("hashchange", () => ME && route());
 function route() {
@@ -119,7 +119,7 @@ function route() {
   });
   $(".side").classList.remove("open"); $("#main").onclick = null; $("#main").onchange = null;
   $$(".overlay, .modal-wrap").forEach(x => x.remove());
-  if (VIEW_PERM[name] && !can(VIEW_PERM[name])) { toast("مالكش صلاحية على الصفحة دي", true); return go("dashboard"); }
+  if (VIEW_PERM[name] && !VIEW_PERM[name].split(",").some(can)) { toast("مالكش صلاحية على الصفحة دي", true); return go("dashboard"); }
   (VIEWS[name] || viewDashboard)(params);
   if (can("orders")) refreshBadges();
 }
@@ -341,6 +341,7 @@ async function openOrder(id) {
       <span>الاسم</span><b>${esc(o.customer_name)}</b>
       <span>الموبايل</span><span dir="ltr" style="text-align:right">${esc(o.phone)}${o.phone2 ? " / " + esc(o.phone2) : ""}</span>
       ${o.email ? `<span>الإيميل</span><span>${esc(o.email)}</span>` : ""}
+      ${o.customer_id ? `<span>النقاط</span><span>🎁 ${o.points_earned || 0} نقطة ${o.status === "delivered" ? "اتضافت للعميل" : "هتتضاف لما يتسلّم"}</span>` : ""}
       <span>العنوان</span><span>${esc(o.governorate)} — ${esc(o.city)}<br>${esc(o.address)}</span>
       ${o.notes ? `<span>ملاحظات</span><span>${esc(o.notes)}</span>` : ""}</div>
       <div class="actions"><a class="btn btn-light btn-sm" href="tel:${esc(o.phone)}">📞 اتصال</a>
@@ -350,7 +351,8 @@ async function openOrder(id) {
         <div><b>${esc(i.name)}</b><div class="muted" style="font-size:.85rem">مقاس ${esc(i.size)} ${i.color ? `· <span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${esc(colorHex(i.color))};vertical-align:middle;border:1px solid #ccc"></span> ${esc(colorName(i.color))}` : ""} · ${i.qty} × ${money(i.price)}</div></div>
         <b>${money(i.qty * i.price)}</b></div>`).join("")}
       <div class="tot"><span class="muted">المجموع</span><span>${money(o.subtotal)}</span></div>
-      ${+o.discount ? `<div class="tot"><span class="muted">خصم ${esc(o.coupon || "")}</span><span>- ${money(o.discount)}</span></div>` : ""}
+      ${+o.discount - +(o.points_discount || 0) ? `<div class="tot"><span class="muted">خصم ${o.coupon ? esc(o.coupon) : o.tier_pct ? `الطلب ${o.tier_pct}%` : ""}</span><span>- ${money(+o.discount - +(o.points_discount || 0))}</span></div>` : ""}
+      ${+o.points_discount ? `<div class="tot"><span class="muted">خصم نقاط (${o.points_used} نقطة)</span><span>- ${money(o.points_discount)}</span></div>` : ""}
       <div class="tot"><span class="muted">الشحن</span><span>${+o.shipping ? money(o.shipping) : "مجاني"}</span></div>
       <div class="tot big"><span>الإجمالي</span><span>${money(o.total)}</span></div>
       ${o.payment_method === "cod" ? `<div class="muted" style="font-size:.85rem">شركة الشحن هتحصّل ${money(o.total)} من العميل</div>` : ""}</div>
@@ -667,7 +669,7 @@ async function viewCategories() {
       <td><label class="switch"><input type="checkbox" data-flag="show_on_home" ${c.show_on_home ? "checked" : ""}><span></span></label></td>
       <td><label class="switch"><input type="checkbox" data-flag="active" ${c.active ? "checked" : ""}><span></span></label></td>
       <td style="white-space:nowrap"><button class="btn btn-light btn-sm" data-move="-1" ${i === 0 ? "disabled" : ""}>↑</button> <button class="btn btn-light btn-sm" data-move="1" ${i === CATS.length - 1 ? "disabled" : ""}>↓</button></td>
-      <td style="white-space:nowrap"><button class="btn btn-light btn-sm" data-edit>تعديل</button> <button class="btn btn-danger btn-sm" data-del>حذف</button></td></tr>`).join("")
+      <td style="white-space:nowrap"><button class="btn btn-light btn-sm" data-sizes>📏 المقاسات${c.size_chart && c.size_chart.rows && c.size_chart.rows.length ? " ✓" : ""}</button> <button class="btn btn-light btn-sm" data-edit>تعديل</button> <button class="btn btn-danger btn-sm" data-del>حذف</button></td></tr>`).join("")
       || `<tr><td colspan="8" class="empty-row">مفيش أقسام</td></tr>`}</tbody></table></div>`;
 
   $("#newCat").onsubmit = async e => {
@@ -695,6 +697,7 @@ async function viewCategories() {
       return viewCategories();
     }
     if (e.target.closest("[data-edit]")) return editCategory(c);
+    if (e.target.closest("[data-sizes]")) return editSizeChart(c);
     if (e.target.closest("[data-del]")) {
       const n = count(c.key);
       if (!n) {
@@ -858,6 +861,8 @@ async function viewContent() {
   if (saved.banners) delete D.banner;
   const S = deepMerge(D, saved);
   if (!Array.isArray(S.banners)) S.banners = S.banner ? [S.banner] : [];
+  S.announce = S.announce || {};
+  if (!Array.isArray(S.announces)) S.announces = (S.announce.ar || S.announce.en) ? [{ ar: S.announce.ar || "", en: S.announce.en || "", show: true }] : [];
   delete S.banner;
   const pair = (path, label, opts = {}) => {
     const v = getPath(S, path) || {};
@@ -896,8 +901,12 @@ async function viewContent() {
     main.innerHTML = `<div class="page-title"><h1>محتوى الموقع</h1><div style="display:flex;gap:.5rem"><a class="btn btn-light" href="../index.html" target="_blank">فتح المتجر ↗</a><button class="btn btn-main" id="saveContent">حفظ التعديلات</button></div></div>
     <p class="muted" style="margin-bottom:1rem;font-size:.9rem">كل نص ليه خانة <b>عربي</b> وخانة <b>English</b>. حط الكلمة بين نجمتين <b dir="ltr">*كده*</b> عشان تظهر بلون مميّز، واعمل سطر جديد في العنوان عشان ينزل سطر.</p>
     <div class="form-grid">
-      <div class="card"><h3>الشريط اللي فوق</h3>${toggle("announce.show", "ظاهر")}
-        ${pair("announce", "النص", { hint: "سيبه فاضي عشان يظهر نص الشحن المجاني أوتوماتيك." })}</div>
+      <div class="card"><h3>الشريط اللي فوق <span class="muted" style="font-weight:500;font-size:.85rem">— لو أكتر من رسالة، بيتبدّلوا كل 4 ثواني</span></h3>${toggle("announce.show", "الشريط ظاهر")}
+        <div style="margin-top:.8rem">${S.announces.map((a, i) => `<div class="card" style="padding:.8rem 1rem;margin-bottom:.6rem;background:#FAFBFC">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap"><b>رسالة ${i + 1}</b>
+            <div style="display:flex;gap:.4rem;align-items:center">${toggle(`announces.${i}.show`, "ظاهرة")}<button type="button" class="btn btn-danger btn-sm" data-rmann="${i}">حذف</button></div></div>
+          ${pair(`announces.${i}`, "")}</div>`).join("") || `<p class="muted" style="font-size:.88rem">مفيش رسايل — بيظهر نص الشحن المجاني أوتوماتيك.</p>`}</div>
+        <button type="button" class="btn btn-light btn-sm" id="addAnn">+ رسالة جديدة</button></div>
       <div class="card"><h3>أول الصفحة الرئيسية</h3>
         ${pair("hero.eyebrow", "السطر الصغير اللي فوق العنوان")}
         ${pair("hero.title", "العنوان الكبير", { area: true, rows: 2 })}
@@ -929,11 +938,14 @@ async function viewContent() {
     const t = e.target;
     if (t.id === "saveContent" || t.id === "saveContent2") {
       collect();
+      S.announces = S.announces.filter(a => a.ar || a.en);
       t.disabled = true;
       const { error } = await DB.from("site_content").update({ data: S, updated_at: new Date().toISOString() }).eq("brand", CONFIG.BRAND);
       t.disabled = false;
       return toast(error ? "ما اتحفظش: " + error.message : "المحتوى اتحفظ ✓ — هيظهر في الموقع على طول", !!error);
     }
+    if (t.id === "addAnn") { collect(); S.announces.push({ ar: "", en: "", show: true }); return draw(); }
+    const ra = t.closest("[data-rmann]"); if (ra) { collect(); S.announces.splice(+ra.dataset.rmann, 1); return draw(); }
     if (t.id === "addBanner") { collect(); S.banners.push({ show: true, eyebrow: { ar: "", en: "" }, title: { ar: "", en: "" }, text: { ar: "", en: "" }, code: "", btn: { ar: "", en: "", link: "shop.html" }, image: "" }); return draw(); }
     const rb = t.closest("[data-rmban]"); if (rb) { if (!(await confirmBox("حذف الإعلان ده؟", "حذف", true))) return; collect(); S.banners.splice(+rb.dataset.rmban, 1); return draw(); }
     const mb = t.closest("[data-mvban]"); if (mb) { collect(); const [i, d] = mb.dataset.mvban.split(":").map(Number); const j = i + d; [S.banners[i], S.banners[j]] = [S.banners[j], S.banners[i]]; return draw(); }
@@ -953,6 +965,160 @@ async function viewContent() {
     setPath(S, up.dataset.upimg, DB.storage.from("products").getPublicUrl(path).data.publicUrl);
     draw(); toast("الصورة اترفعت — دوس حفظ التعديلات");
   };
+}
+/* ================= العروض والنقاط ================= */
+async function viewOffers() {
+  const main = $("#main");
+  const { data: st } = await DB.from("store_settings").select("*").eq("brand", CONFIG.BRAND).maybeSingle();
+  let tiers = Array.isArray(st?.discount_tiers) ? st.discount_tiers.map(t => ({ min: t.min, pct: t.pct })) : [];
+  const draw = () => {
+    main.innerHTML = `<div class="page-title"><h1>العروض والنقاط</h1></div>
+    <form id="of" class="grid2" style="align-items:start">
+      <div class="card"><h3>خصم حسب قيمة الطلب</h3>
+        <p class="muted" style="font-size:.88rem;margin-bottom:.8rem">بيظهر للعميل بار "فاضل كام على الخصم" في صفحة المنتج والسلة، ومعاه منتجات مقترحة. لو العميل معاه كوبون، بياخد الخصم الأكبر بس (مش الاتنين).</p>
+        <div id="tiers">${tiers.map((t, i) => `<div class="row" style="align-items:flex-end;margin-bottom:.5rem;grid-template-columns:1fr 1fr auto">
+          <div class="field"><label>من (${CURRENCY})</label><input type="number" min="1" data-tmin="${i}" value="${esc(t.min)}"></div>
+          <div class="field"><label>الخصم %</label><input type="number" min="1" max="90" data-tpct="${i}" value="${esc(t.pct)}"></div>
+          <button type="button" class="btn btn-danger btn-sm" data-trm="${i}" style="margin-bottom:.2rem">حذف</button></div>`).join("") || `<p class="muted">مفيش مراحل — البار مش هيظهر.</p>`}</div>
+        <button type="button" class="btn btn-light btn-sm" id="addTier">+ مرحلة</button>
+        <div class="sec"><div class="field"><label>"الكمية قليلة" تظهر لما المقاس يوصل لـ</label><input type="number" min="0" name="lowb" value="${esc(st?.low_stock_badge ?? 5)}"><small class="muted">بيظهر للعميل "فاضل X قطع بس" من الكمية الحقيقية. اكتب 0 عشان يختفي.</small></div></div>
+      </div>
+      <div class="card"><h3>نقاط الولاء</h3>
+        <label style="display:flex;gap:.7rem;align-items:center;margin-bottom:1rem"><span class="switch"><input type="checkbox" name="loy" ${st?.loyalty_enabled ? "checked" : ""}><span></span></span><b>برنامج النقاط شغّال</b></label>
+        <div class="form-grid">
+          <div class="row"><div class="field"><label>نقط لكل 1 ${CURRENCY}</label><input type="number" step="0.1" min="0" name="per" value="${esc(st?.points_per_egp ?? 1)}"></div>
+          <div class="field"><label>قيمة 100 نقطة (${CURRENCY})</label><input type="number" step="0.5" min="0" name="val100" value="${esc(+(((st?.point_value ?? 0.05) * 100).toFixed(2)))}"></div></div>
+          <div class="row"><div class="field"><label>أقل عدد نقط يتستخدم</label><input type="number" min="0" name="minr" value="${esc(st?.min_redeem ?? 100)}"></div>
+          <div class="field"><label>أقصى خصم بالنقط (% من الطلب)</label><input type="number" min="1" max="100" name="maxp" value="${esc(st?.max_redeem_pct ?? 30)}"></div></div>
+        </div>
+        <p class="muted" id="loyEx" style="font-size:.88rem;margin-top:.6rem"></p>
+        <p class="muted" style="font-size:.82rem;margin-top:.4rem">النقط بتتضاف للعميل لما الأوردر يبقى "اتسلّم". لو اتلغى أو رجع، النقط المستخدمة بترجعله والمكتسبة بتتشال. العميل لازم يكون داخل بإيميله من صفحة "حسابي".</p>
+        <button class="btn btn-main btn-block" style="margin-top:1.2rem">حفظ</button>
+      </div>
+    </form>`;
+    const ex = () => { const f = $("#of"); const per = +f.per.value || 0, v = (+f.val100.value || 0) / 100;
+      $("#loyEx").textContent = `مثال: أوردر بـ 1000 ${CURRENCY} = ${Math.floor(1000 * per)} نقطة = ${Math.floor(1000 * per * v)} ${CURRENCY} خصم على الأوردر الجاي (يعني ${(per * v * 100).toFixed(1)}% كاش باك).`; };
+    ex(); $("#of").oninput = ex;
+  };
+  const readTiers = () => { tiers = tiers.map((t, i) => ({ min: +$(`[data-tmin="${i}"]`).value || 0, pct: +$(`[data-tpct="${i}"]`).value || 0 })); };
+  draw();
+  main.onclick = e => {
+    if (e.target.id === "addTier") { readTiers(); const last = tiers[tiers.length - 1]; tiers.push({ min: last ? last.min * 2 : 1500, pct: last ? Math.min(90, last.pct + 5) : 5 }); return draw(); }
+    const rm = e.target.closest("[data-trm]"); if (rm) { readTiers(); tiers.splice(+rm.dataset.trm, 1); return draw(); }
+  };
+  main.onsubmit = async e => {
+    e.preventDefault(); readTiers(); const f = e.target;
+    const clean = tiers.filter(t => t.min > 0 && t.pct >= 1 && t.pct <= 90).sort((a, b) => a.min - b.min);
+    const { error } = await DB.from("store_settings").update({
+      discount_tiers: clean, low_stock_badge: parseInt(f.lowb.value) || 0, loyalty_enabled: f.loy.checked,
+      points_per_egp: +f.per.value || 0, point_value: (+f.val100.value || 0) / 100,
+      min_redeem: parseInt(f.minr.value) || 0, max_redeem_pct: Math.min(100, Math.max(1, parseInt(f.maxp.value) || 30)),
+    }).eq("brand", CONFIG.BRAND);
+    toast(error ? "ما اتحفظش: " + error.message : "اتحفظ ✓ — هيظهر في الموقع على طول", !!error);
+    if (!error) viewOffers();
+  };
+}
+
+/* ================= العملاء ================= */
+async function viewCustomers() {
+  const main = $("#main");
+  main.innerHTML = `<div class="page-title"><h1>العملاء</h1></div><div class="muted">جاري التحميل…</div>`;
+  const { data, error } = await DB.rpc("admin_customers", { p_brand: CONFIG.BRAND });
+  const list = data || [];
+  let q = "";
+  const draw = () => {
+    const rows = list.filter(c => !q || [c.email, c.name, c.phone].some(v => (v || "").toLowerCase().includes(q)));
+    main.innerHTML = `<div class="page-title"><h1>العملاء <span class="muted" style="font-size:1rem">(${list.length})</span></h1>
+      <input id="cq" placeholder="بحث بالإيميل أو الاسم أو الموبايل" value="${esc(q)}" style="max-width:280px"></div>
+      <p class="muted" style="font-size:.88rem;margin-bottom:.8rem">دول العملاء اللي عملوا حساب بإيميلهم من صفحة "حسابي" في الموقع.</p>
+      <div class="table-wrap"><table><thead><tr><th>العميل</th><th>الموبايل</th><th>الطلبات</th><th>اشترى بـ</th><th>رصيد النقاط</th><th>من</th></tr></thead>
+      <tbody>${rows.map(c => `<tr data-u="${esc(c.user_id)}"><td><b>${esc(c.name || "—")}</b><div class="muted" style="font-size:.8rem" dir="ltr">${esc(c.email || "")}</div></td>
+        <td dir="ltr" style="text-align:right">${esc(c.phone || "—")}</td><td>${c.orders}</td><td>${money(c.spent)}</td><td><b>${(+c.balance).toLocaleString("en-US")}</b></td><td class="muted">${fmtDate(c.created_at)}</td></tr>`).join("")
+        || `<tr><td colspan="6" class="empty-row">${error ? "حصلت مشكلة: " + esc(error.message) : "لسه مفيش عملاء مسجلين"}</td></tr>`}</tbody></table></div>`;
+    const inp = $("#cq"); inp.oninput = () => { q = inp.value.trim().toLowerCase(); const p = inp.selectionStart; draw(); const n = $("#cq"); n.focus(); n.setSelectionRange(p, p); };
+  };
+  draw();
+  main.onclick = e => { const r = e.target.closest("tr[data-u]"); if (r) openCustomer(list.find(c => c.user_id === r.dataset.u), viewCustomers); };
+}
+async function openCustomer(c, after) {
+  const { data: hist } = await DB.rpc("admin_customer_history", { p_brand: CONFIG.BRAND, p_user: c.user_id });
+  const KIND = { earn: "نقط أوردر", redeem: "استخدام نقط", refund: "رجوع نقط (إلغاء)", reverse: "خصم نقط (مرتجع)", adjust: "تعديل يدوي" };
+  const w = document.createElement("div"); w.className = "overlay";
+  w.innerHTML = `<div class="drawer"><div class="dr-head"><div><h2>${esc(c.name || c.email)}</h2><div class="muted" dir="ltr" style="font-size:.85rem;text-align:right">${esc(c.email || "")}</div></div><button class="x" data-close>×</button></div>
+    <div class="kv"><span>الموبايل</span><span dir="ltr" style="text-align:right">${esc(c.phone || "—")}</span><span>الطلبات</span><span>${c.orders}</span><span>اشترى بـ</span><span>${money(c.spent)}</span>
+      <span>رصيد النقاط</span><b>${(+c.balance).toLocaleString("en-US")}</b></div>
+    ${can("settings") ? `<div class="sec"><h4>إضافة أو خصم نقط</h4><div class="row" style="align-items:flex-end">
+      <div class="field"><label>عدد النقط (بالسالب للخصم)</label><input type="number" id="adjN" placeholder="مثلاً 200 أو -100"></div>
+      <div class="field"><label>السبب</label><input id="adjNote" placeholder="مثلاً: هدية عيد ميلاد"></div></div>
+      <button class="btn btn-main btn-sm" id="adjGo" style="margin-top:.5rem">حفظ</button></div>` : ""}
+    <div class="sec"><h4>حركة النقاط</h4>${(hist || []).map(h => `<div class="tot"><span>${KIND[h.kind] || h.kind}<div class="muted" style="font-size:.8rem">${esc(h.note || "")} · ${fmtDate(h.created_at)}</div></span><b style="color:${h.delta < 0 ? "#C0392B" : "#0F8F5F"}" dir="ltr">${h.delta > 0 ? "+" : ""}${h.delta}</b></div>`).join("") || `<p class="muted">مفيش حركة لسه</p>`}</div></div>`;
+  w.onclick = async e => {
+    if (e.target === w || e.target.closest("[data-close]")) return w.remove();
+    if (e.target.id === "adjGo") {
+      const n = parseInt($("#adjN", w).value); if (!n) return toast("اكتب عدد النقط", true);
+      const { error } = await DB.rpc("admin_adjust_points", { p_brand: CONFIG.BRAND, p_user: c.user_id, p_delta: n, p_note: $("#adjNote", w).value });
+      if (error) return toast("ما اتحفظش: " + error.message, true);
+      toast("النقط اتحدّثت ✓"); w.remove(); after && after();
+    }
+  };
+  document.body.appendChild(w);
+}
+
+/* ================= دليل المقاسات (لكل قسم) ================= */
+function editSizeChart(c) {
+  const base = c.size_chart && c.size_chart.rows && c.size_chart.rows.length ? c.size_chart : (CONFIG.SIZE_CHART || { cols: [], rows: [] });
+  const ch = JSON.parse(JSON.stringify(base));
+  ch.cols = ch.cols || []; ch.rows = ch.rows || [];
+  const w = document.createElement("div"); w.className = "modal-wrap";
+  const draw = () => {
+    w.innerHTML = `<div class="modal" style="width:min(980px,100%)"><div class="dr-head"><h2>دليل المقاسات — ${esc(c.name)}</h2><button class="x" data-close>×</button></div>
+      <p class="muted" style="font-size:.88rem;margin-bottom:.8rem">الجدول بيظهر للعميل في صفحة أي منتج في القسم ده. خانات <b>الطول</b> و<b>الوزن</b> هي اللي بيتحسب منها "المقاس المناسب" (اكتب أقل وأكبر رقم لكل مقاس). ${c.size_chart ? "" : "<b>دي أرقام مبدئية — عدّلها على مقاساتك.</b>"}</p>
+      <div class="field" style="margin-bottom:.8rem"><label>ملحوظة فوق الجدول</label><div class="row"><input data-note="ar" value="${esc((ch.note || {}).ar || "")}" placeholder="مثلاً: مقاسات الجسم بالسنتيمتر"><input data-note="en" dir="ltr" value="${esc((ch.note || {}).en || "")}" placeholder="English"></div></div>
+      <div class="table-wrap"><table class="sc-table"><thead><tr><th>المقاس</th>
+        ${ch.cols.map((col, j) => `<th><input data-col="${j}:ar" value="${esc(col.ar || "")}" placeholder="مثلاً الصدر" style="min-width:90px"><input data-col="${j}:en" dir="ltr" value="${esc(col.en || "")}" placeholder="Chest" style="min-width:90px;margin-top:.25rem"><button type="button" class="btn btn-danger btn-sm" data-rmcol="${j}" style="margin-top:.25rem">حذف العمود</button></th>`).join("")}
+        <th>الطول سم (من–لحد)</th><th>الوزن كجم (من–لحد)</th><th></th></tr></thead>
+      <tbody>${ch.rows.map((r, i) => `<tr style="cursor:default"><td><input data-r="${i}:size" value="${esc(r.size || "")}" style="width:70px" dir="ltr"></td>
+        ${ch.cols.map((_, j) => `<td><input data-r="${i}:v${j}" value="${esc((r.vals || [])[j] ?? "")}" style="width:90px" dir="ltr"></td>`).join("")}
+        <td style="white-space:nowrap"><input data-r="${i}:h0" type="number" value="${esc((r.h || [])[0] ?? "")}" style="width:64px"> – <input data-r="${i}:h1" type="number" value="${esc((r.h || [])[1] ?? "")}" style="width:64px"></td>
+        <td style="white-space:nowrap"><input data-r="${i}:w0" type="number" value="${esc((r.w || [])[0] ?? "")}" style="width:64px"> – <input data-r="${i}:w1" type="number" value="${esc((r.w || [])[1] ?? "")}" style="width:64px"></td>
+        <td><button type="button" class="btn btn-danger btn-sm" data-rmrow="${i}">×</button></td></tr>`).join("")}</tbody></table></div>
+      <div class="actions"><button type="button" class="btn btn-light btn-sm" id="scRow">+ مقاس</button><button type="button" class="btn btn-light btn-sm" id="scCol">+ عمود قياس</button></div>
+      <div class="actions" style="justify-content:space-between"><button type="button" class="btn btn-light" id="scReset">${c.size_chart ? "مسح دليل القسم (يرجع للافتراضي)" : ""}</button>
+        <div style="display:flex;gap:.5rem"><button type="button" class="btn btn-light" data-close>إلغاء</button><button type="button" class="btn btn-main" id="scSave">حفظ</button></div></div></div>`;
+    if (!c.size_chart) $("#scReset", w).style.visibility = "hidden";
+  };
+  const read = () => {
+    ch.note = { ar: $('[data-note="ar"]', w).value.trim(), en: $('[data-note="en"]', w).value.trim() };
+    $$("[data-col]", w).forEach(el => { const [j, k] = el.dataset.col.split(":"); ch.cols[+j][k] = el.value.trim(); });
+    $$("[data-r]", w).forEach(el => {
+      const [i, k] = el.dataset.r.split(":"); const r = ch.rows[+i]; const v = el.value.trim();
+      if (k === "size") r.size = v;
+      else if (k[0] === "v") { r.vals = r.vals || []; r.vals[+k.slice(1)] = v; }
+      else { const key = k[0]; r[key] = r[key] || ["", ""]; r[key][+k[1]] = v === "" ? "" : +v; }
+    });
+  };
+  w.addEventListener("click", async e => {
+    if (e.target === w || e.target.closest("[data-close]")) return w.remove();
+    if (e.target.id === "scRow") { read(); ch.rows.push({ size: "", vals: [], h: ["", ""], w: ["", ""] }); return draw(); }
+    if (e.target.id === "scCol") { read(); ch.cols.push({ ar: "", en: "" }); return draw(); }
+    const rr = e.target.closest("[data-rmrow]"); if (rr) { read(); ch.rows.splice(+rr.dataset.rmrow, 1); return draw(); }
+    const rc = e.target.closest("[data-rmcol]"); if (rc) { read(); const j = +rc.dataset.rmcol; ch.cols.splice(j, 1); ch.rows.forEach(r => (r.vals || []).splice(j, 1)); return draw(); }
+    if (e.target.id === "scReset") {
+      if (!(await confirmBox("مسح دليل المقاسات الخاص بالقسم ده؟ هيظهر الدليل الافتراضي.", "مسح", true))) return;
+      const { error } = await DB.from("categories").update({ size_chart: null }).eq("brand", CONFIG.BRAND).eq("key", c.key);
+      if (error) return toast("ما اتمسحش: " + error.message, true);
+      w.remove(); toast("اتمسح ✓"); return viewCategories();
+    }
+    if (e.target.id === "scSave") {
+      read();
+      ch.rows = ch.rows.filter(r => r.size);
+      if (!ch.rows.length) return toast("ضيف مقاس واحد على الأقل", true);
+      const { error } = await DB.from("categories").update({ size_chart: ch }).eq("brand", CONFIG.BRAND).eq("key", c.key);
+      if (error) return toast("ما اتحفظش: " + error.message, true);
+      w.remove(); toast("دليل المقاسات اتحفظ ✓"); viewCategories();
+    }
+  });
+  draw(); document.body.appendChild(w);
 }
 function getPath(o, p) { return p.split(".").reduce((a, k) => (a == null ? a : a[k]), o); }
 function setPath(o, p, v) {

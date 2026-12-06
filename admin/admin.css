@@ -161,3 +161,10 @@ td input[type=checkbox],th input[type=checkbox]{width:17px;height:17px;accent-co
   .main{padding:1.2rem 1rem 4rem}
   .grid2,.row,.row3{grid-template-columns:1fr}
 }
+.sc-table th,.sc-table td{vertical-align:top;padding:.45rem}
+.sc-table input{padding:.4rem .5rem;border:1px solid #DDE2E7;border-radius:8px;font:inherit;font-size:.88rem;display:block}
+.sc-table td input{display:inline-block}
+.sc-table input{width:86px!important;min-width:0!important}
+.sc-table input[type=number]{width:60px!important}
+.sc-table th input{width:110px!important}
+.sc-table td:first-child input{width:58px!important}
