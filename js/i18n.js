@@ -174,6 +174,7 @@
     [/^الدخول بالإيميل بيجمعلك نقط مع كل طلب: كل 1 ج = ([\d.]+) نقطة، وكل 100 نقطة = (.+) خصم على الطلب الجاي\.$/, "Log in with your email to earn points on every order: 1 EGP = $1 points, and every 100 points = $2 off your next order."],
     [/^بعتنا إيميل على (.+) فيه كود الدخول أو لينك تدوس عليه \(ممكن يكون في فولدر الـ Spam\)$/, (m, a) => `We emailed ${a} a login code or link (check your Spam folder too)`],
     [/^= (.+) خصم$/, "= $1 off"],
+    [/^قصدك (.+)؟ صلّحناه، دوس تاني للإرسال$/, "Did you mean $1? We fixed it, press again to send"],
     [/^\+ ([\d,]+) نقطة في الطريق، هتتضاف لما الأوردر يوصلك$/, "+ $1 points on the way, added when your order is delivered"],
     [/^كل 1 ج = ([\d.]+) نقطة لما الأوردر يوصل$/, "1 EGP = $1 points when the order is delivered"],
     [/^النقط بتتخصم في صفحة الدفع \(من ([\d,]+) نقطة\)$/, "Use points at checkout (from $1 points)"],

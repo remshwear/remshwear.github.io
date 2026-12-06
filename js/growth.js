@@ -191,6 +191,12 @@ var G = {
     $("#otpEmail").onsubmit = async e => {
       e.preventDefault(); err();
       email = e.target.email.value.trim().toLowerCase();
+      const fix = G.fixEmail(email);
+      if (fix && e.target.dataset.warned !== email) {
+        e.target.dataset.warned = email;
+        e.target.email.value = fix;
+        return err(`قصدك ${fix}؟ صلّحناه، دوس تاني للإرسال`);
+      }
       const b = e.target.querySelector("button"); b.disabled = true; b.textContent = "جاري الإرسال…";
       const next = new URLSearchParams(location.search).get("next");
       const back = location.origin + location.pathname + (next && /^[a-z-]+\.html$/.test(next) ? "?next=" + next : "");
@@ -212,6 +218,14 @@ var G = {
       const next = new URLSearchParams(location.search).get("next");
       if (next && /^[a-z-]+\.html$/.test(next)) location.href = next; else this.dash();
     };
+  },
+  fixEmail(e) {
+    const m = /^([^@\s]+)@([^@\s]+)$/.exec(e); if (!m) return null;
+    const typos = { "gamil.com": "gmail.com", "gmial.com": "gmail.com", "gmai.com": "gmail.com", "gmail.co": "gmail.com", "gmail.con": "gmail.com",
+      "gmal.com": "gmail.com", "gnail.com": "gmail.com", "gmaill.com": "gmail.com", "gmail.cm": "gmail.com", "gmail.om": "gmail.com",
+      "hotmial.com": "hotmail.com", "hotmai.com": "hotmail.com", "hotmail.co": "hotmail.com", "hotmal.com": "hotmail.com",
+      "yaho.com": "yahoo.com", "yahoo.co": "yahoo.com", "yhoo.com": "yahoo.com", "outlok.com": "outlook.com", "icloud.co": "icloud.com" };
+    return typos[m[2]] ? m[1] + "@" + typos[m[2]] : null;
   },
   async dash() {
     const box = $("#acct");
