@@ -18,12 +18,15 @@
   <div style="width:96px;height:96px;border-radius:50%;margin:0 auto 1.5rem;display:grid;place-items:center;background:var(--emerald);color:var(--canary)">
     <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5 9-10"/></svg></div>
   <h1 id="successTitle" style="font-size:2.2rem;margin-bottom:.6rem">طلبك وصلنا يا جميلة!</h1>
-  <p style="color:var(--muted);margin-bottom:2rem">هنكلّمك قريب نأكد الأوردر، وبعدها بيتشحن مع بوسطة ويوصلك خلال 2–5 أيام عمل.</p>
+  <p style="color:var(--muted);margin-bottom:2rem">هنكلّمك قريب نأكد الأوردر، وبعدها بيتشحن مع بوسطة ويوصلك خلال 7 أيام عمل.</p>
   <div class="summary" style="position:static;text-align:right;margin-bottom:2rem">
     <div class="sum-row"><span>رقم الأوردر</span><b id="orderNo">—</b></div>
     <div class="sum-row"><span>الإجمالي</span><b id="orderTotal">—</b></div>
+    <div class="sum-row" id="depRow" style="display:none"><span>عربون انستاباي</span><b id="depAmt">—</b></div>
     <div class="sum-row"><span>الدفع</span><span id="payState">—</span></div>
   </div>
+  <p id="depHow" style="display:none;margin:-1rem 0 2rem;line-height:1.8"></p>
+  <p id="waBox" style="display:none;margin:-1rem 0 2rem"><a id="waBtn" class="btn" target="_blank" rel="noopener" style="background:#25D366;border-color:#25D366;color:#fff">ابعتي الأوردر على واتساب</a></p>
   <a href="shop.html" class="btn btn-primary">كمّلي تسوّق</a>
 </div></section>
 <script src="js/vendor/supabase.js"></script>
