@@ -20,7 +20,7 @@ function invoice(o) {
   const ref = `${CONFIG.ORDER_PREFIX}-${o.order_no}`;
   const date = new Date(o.created_at).toLocaleDateString("ar-EG", { year: "numeric", month: "long", day: "numeric" });
   const pay = o.payment_method === "cod" ? "الدفع عند الاستلام" : (o.payment_status === "paid" ? "مدفوع أونلاين" : "أونلاين — لم يتم الدفع");
-  const due = o.payment_status === "paid" ? 0 : +o.total;
+  const due = o.payment_status === "paid" ? 0 : +o.total - (o.deposit_paid ? +o.deposit : 0);
   const rows = o.items.map(i => `<tr><td>${esc(i.name)}<small>مقاس ${esc(i.size)}${i.color && colorName(i.color) ? " · " + esc(colorName(i.color)) : ""}</small></td><td>${i.qty}</td><td>${money(i.price)}</td><td>${money(i.qty * i.price)}</td></tr>`).join("");
   return `<section class="inv">
     <header>

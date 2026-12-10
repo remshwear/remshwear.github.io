@@ -355,7 +355,9 @@ async function openOrder(id) {
       ${+o.points_discount ? `<div class="tot"><span class="muted">خصم نقاط (${o.points_used} نقطة)</span><span>- ${money(o.points_discount)}</span></div>` : ""}
       <div class="tot"><span class="muted">الشحن</span><span>${+o.shipping ? money(o.shipping) : "مجاني"}</span></div>
       <div class="tot big"><span>الإجمالي</span><span>${money(o.total)}</span></div>
-      ${o.payment_method === "cod" ? `<div class="muted" style="font-size:.85rem">شركة الشحن هتحصّل ${money(o.total)} من العميل</div>` : ""}</div>
+      ${o.payment_method === "cod" ? `${+o.deposit ? `<div class="tot"><span class="muted">عربون انستاباي</span><span>${money(o.deposit)} ${o.deposit_paid ? "✓ وصل" : "— لسه ما وصلش"}</span></div>
+      <label style="display:flex;gap:.5rem;align-items:center;font-size:.9rem;margin:.4rem 0;cursor:pointer"><input type="checkbox" id="depPaid" ${o.deposit_paid ? "checked" : ""}> العربون وصل</label>` : ""}
+      <div class="muted" style="font-size:.85rem">شركة الشحن هتحصّل ${money(+o.total - (o.deposit_paid ? +o.deposit : 0))} من العميل</div>` : ""}</div>
     <div class="sec"><h4>الدفع</h4>
       <div class="kv" style="margin-bottom:.6rem"><span>الطريقة</span><span>${o.payment_method === "cod" ? "الدفع عند الاستلام" : "أونلاين"}</span></div>
       <div class="row"><div class="field"><select id="paySel">${Object.entries(PAY_STATUS).map(([k, v]) => `<option value="${k}" ${k === o.payment_status ? "selected" : ""}>${v}</option>`).join("")}</select></div>
@@ -402,6 +404,12 @@ async function openOrder(id) {
       const s = $("#stSel", w).value; if (s === o.status) return;
       if (["cancelled", "returned"].includes(s) && !(await confirmBox(`تغيير الحالة لـ "${STATUS[s]}"؟ المخزون هيرجع للمنتجات.`, "تأكيد", true))) return;
       close(); return setStatus([o.id], s);
+    }
+    if (e.target.id === "depPaid") {
+      const v = e.target.checked;
+      const { error } = await DB.from("orders").update({ deposit_paid: v }).eq("id", o.id);
+      if (error) { e.target.checked = !v; return toast("ما اتحفظش", true); }
+      toast(v ? "العربون اتسجّل إنه وصل" : "اتلغى تسجيل العربون"); close(); return openOrder(o.id);
     }
     if (e.target.id === "notesSave") {
       const { error } = await DB.from("orders").update({ admin_notes: $("#adminNotes", w).value }).eq("id", o.id);
@@ -598,6 +606,8 @@ async function viewShipping() {
         <label style="display:flex;gap:.7rem;align-items:center;margin-bottom:.9rem"><span class="switch"><input type="checkbox" name="cod" ${st?.cod_enabled ? "checked" : ""}><span></span></span><b>الدفع عند الاستلام</b></label>
         <label style="display:flex;gap:.7rem;align-items:center"><span class="switch"><input type="checkbox" name="online" ${st?.online_enabled ? "checked" : ""}><span></span></span><b>الدفع أونلاين (Paymob)</b></label>
         <p class="muted" style="font-size:.85rem;margin-top:.5rem">شغّل الأونلاين بس بعد ما حساب Paymob يتفعّل ومفاتيحه تتحط في السيرفر.</p>
+        <div class="sec"><div class="field"><label>رقم انستاباي (للعربون)</label><input name="ipay" dir="ltr" placeholder="01xxxxxxxxx أو name@instapay" value="${esc(st?.instapay ?? "")}">
+          <small class="muted">العميل بيحوّل عليه العربون: قيمة الشحن، أو 50% لو الطلب فوق 2,000. رقم الواتساب بيتظبط من "محتوى الموقع".</small></div></div>
         <div class="sec"><div class="field"><label>تنبيه المخزون لما يوصل لـ</label><input type="number" min="0" name="low" value="${esc(st?.low_stock_alert ?? 3)}"></div></div>
         <button class="btn btn-main btn-block" style="margin-top:1.2rem">حفظ الإعدادات</button>
       </div>
@@ -610,7 +620,7 @@ async function viewShipping() {
     const zr = Object.keys(ZONES).map(k => DB.from("shipping_zones").update({ price: +f["z_" + k].value || 0 }).eq("brand", CONFIG.BRAND).eq("zone", k));
     const sr = DB.from("store_settings").update({
       free_shipping_from: f.free.value ? +f.free.value : null, cod_enabled: f.cod.checked, online_enabled: f.online.checked,
-      low_stock_alert: parseInt(f.low.value) || 0,
+      low_stock_alert: parseInt(f.low.value) || 0, instapay: f.ipay.value.trim() || null,
     }).eq("brand", CONFIG.BRAND);
     const res = await Promise.all([...zr, sr]);
     const err = res.find(r => r.error);
