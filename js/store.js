@@ -38,6 +38,7 @@ async function loadCatalog() {
     if (st) {
       FREE_SHIPPING_FROM = st.free_shipping_from ? +st.free_shipping_from : Infinity;
       STORE.codEnabled = st.cod_enabled; STORE.onlineEnabled = st.online_enabled;
+      STORE.instapay = st.instapay || "";
       if (Array.isArray(st.discount_tiers)) STORE.tiers = st.discount_tiers;
       if (st.low_stock_badge != null) STORE.lowStock = +st.low_stock_badge;
       STORE.loyalty = { enabled: !!st.loyalty_enabled, perEgp: +st.points_per_egp || 0, value: +st.point_value || 0,
@@ -50,7 +51,9 @@ async function loadCatalog() {
 }
 
 /* ---------- رسائل الأخطاء ---------- */
+const T = (ar, en) => (window.I18N && I18N.lang === "en" ? en : ar);
 function friendlyError(msg = "") {
+  if (msg.includes("TOO_MANY_ORDERS")) return T("عملت أكتر من 3 طلبات في الساعة دي. لو عايز تعدّل طلبك كلّمنا على صفحتنا.", "Too many orders from this number in the last hour. Message us to change your order.");
   const m = String(msg);
   if (m.includes("OUT_OF_STOCK")) return "للأسف الكمية المطلوبة من " + (m.split("OUT_OF_STOCK:")[1] || "منتج") + " مش متاحة دلوقتي.";
   const map = {
@@ -84,7 +87,7 @@ async function initCheckout() {
 
   // طرق الدفع
   const pays = [];
-  if (STORE.codEnabled) pays.push(["cod", "الدفع عند الاستلام", "ادفع كاش لمندوب الشحن لما الأوردر يوصلك"]);
+  if (STORE.codEnabled) pays.push(["cod", "الدفع عند الاستلام", "عربون بانستاباي لتأكيد الطلب، والباقي كاش للمندوب"]);
   if (STORE.onlineEnabled) pays.push(["online", "الدفع أونلاين", "فيزا / ماستركارد / محافظ إلكترونية"]);
   $("#payOpts").innerHTML = pays.map(([v, t, d], i) =>
     `<label class="pay-opt"><input type="radio" name="pay" value="${v}" ${i === 0 ? "checked" : ""}><span><b>${t}</b><small>${d}</small></span></label>`).join("");
@@ -141,10 +144,22 @@ async function initCheckout() {
     $("#sumDisc").textContent = disc ? `- ${money(disc)}` : money(0);
     $("#sumShip").textContent = ship === null ? "اختار المحافظة" : ship === 0 ? "مجاني" : money(ship);
     $("#sumTotal").textContent = money(sub - disc - fd + (ship || 0));
+    // عربون انستاباي: قيمة الشحن (ولو الشحن مجاني، سعر الشحن العادي)، ولو الطلب فوق 2000 → 50%
+    const total = sub - disc - fd + (ship || 0), zoneShip = g ? (STORE.zones[g.zone] ?? null) : null;
+    const big = total > 2000, dep = big ? Math.ceil(total * 0.5) : (zoneShip === null ? null : Math.min(zoneShip, total));
+    const payNow = (document.querySelector('input[name="pay"]:checked') || {}).value || "cod", dn = $("#depositNote");
+    if (dn) {
+      if (payNow === "cod" && dep !== null) {
+        dn.style.display = "block";
+        dn.innerHTML = T(`<b>تأكيد الطلب بانستاباي:</b> عشان نأكد طلبك، هتحوّلي عربون <b>${money(dep)}</b> بانستاباي ${big ? `(50% من الطلب لأنه أكتر من ${money(2000)})` : "(قيمة الشحن)"}، والباقي <b>${money(total - dep)}</b> تدفعيه كاش للمندوب. <a href="policies.html#deposit">التفاصيل</a>`,
+          `<b>Confirm with InstaPay:</b> to confirm your order, transfer a <b>${money(dep)}</b> deposit by InstaPay ${big ? `(50% because the order is over ${money(2000)})` : "(the shipping fee)"}, and pay the remaining <b>${money(total - dep)}</b> in cash to the courier. <a href="policies.html#deposit">Details</a>`);
+      } else dn.style.display = "none";
+    }
     const left = FREE_SHIPPING_FROM - (sub - disc);
     $("#shipNote").textContent = isFinite(left) && left > 0 ? `فاضل ${money(left)} على الشحن المجاني` : "";
   }
   $("#govSel").onchange = totals;
+  $("#payOpts").onchange = totals;
   $("#couponBtn").onclick = async () => {
     const code = $("#couponIn").value.trim();
     if (!code) return;
@@ -191,7 +206,35 @@ async function initSuccess() {
   $("#orderNo").textContent = `#${CONFIG.ORDER_PREFIX}-${data.order_no}`;
   $("#orderTotal").textContent = money(+data.total);
   const s = $("#payState");
-  if (data.payment_method === "cod") s.textContent = "الدفع كاش عند الاستلام";
+  const ref = `#${CONFIG.ORDER_PREFIX}-${data.order_no}`;
+  const dep = data.payment_method === "cod" ? (+data.deposit || 0) : 0;
+  const ipay = STORE.instapay || "";
+  // واتساب: لو الرقم متسجّل في لوحة التحكم (محتوى الموقع)، العميل بيتحوّل على المحادثة علطول برسالة جاهزة
+  const wa = typeof waNum === "function" ? waNum() : "";
+  if (wa && data.payment_status !== "failed") {
+    const msg = [`أهلاً ${CONFIG.BRAND_NAME}، عملت أوردر رقم ${ref} بإجمالي ${money(+data.total)}.`,
+      dep ? `هحوّل العربون ${money(dep)} على انستاباي${ipay ? " " + ipay : ""} وأبعت صورة التحويل هنا.` : "",
+      "عايزة أأكد الأوردر."].filter(Boolean).join("\n");
+    const url = `https://wa.me/${wa}?text=${encodeURIComponent(msg)}`;
+    $("#waBtn").href = url; $("#waBox").style.display = "";
+    const key = "wa_sent_" + id;   // مرة واحدة بس، عشان زرار الرجوع ما يرجّعهوش تاني
+    let sent = false; try { sent = !!sessionStorage.getItem(key); sessionStorage.setItem(key, "1"); } catch {}
+    if (!sent) setTimeout(() => { location.href = url; }, 1500);
+  }
+  if (data.payment_method === "cod") {
+    s.textContent = dep ? T(`عربون ${money(dep)} بانستاباي، والباقي ${money(+data.total - dep)} كاش عند الاستلام`, `${money(dep)} InstaPay deposit, ${money(+data.total - dep)} cash on delivery`) : "الدفع كاش عند الاستلام";
+    if (dep) {
+      $("#depRow").style.display = ""; $("#depAmt").textContent = money(dep);
+      const C = (window.SITE && SITE.contact) || (CONFIG.CONTENT_DEFAULTS && CONFIG.CONTENT_DEFAULTS.contact) || {};
+      const where = wa ? T("على واتساب", "on WhatsApp") : C.facebook ? `<a href="${escH(C.facebook)}" target="_blank" rel="noopener">${T("على صفحتنا على فيسبوك", "on our Facebook page")}</a>` : T("على صفحتنا", "on our page");
+      $("#depHow").style.display = "";
+      $("#depHow").innerHTML = ipay
+        ? T(`<b>عشان نأكد الأوردر:</b> حوّلي ${money(dep)} على انستاباي <b dir="ltr">${escH(ipay)}</b>، وابعتي صورة التحويل ورقم الأوردر ${ref} ${where}.`,
+            `<b>To confirm your order:</b> transfer ${money(dep)} by InstaPay to <b dir="ltr">${escH(ipay)}</b>, then send the receipt and order number ${ref} ${where}.`)
+        : T(`<b>عشان نأكد الأوردر:</b> هتحوّلي عربون ${money(dep)} بانستاباي. هنكلّمك ونبعتلك بيانات التحويل.`,
+            `<b>To confirm your order:</b> you'll transfer a ${money(dep)} deposit by InstaPay. We'll call you with the details.`);
+    }
+  }
   else if (data.payment_status === "paid") s.textContent = "تم الدفع أونلاين بنجاح ✓";
   else if (data.payment_status === "failed") { s.textContent = "الدفع ما اكتملش، والأوردر اتلغى. تقدر تطلب تاني أو تختار الدفع عند الاستلام."; $("#successTitle").textContent = "الدفع ما تمّش"; }
   else s.textContent = "جاري تأكيد الدفع… حدّث الصفحة بعد دقيقة";
@@ -235,6 +278,7 @@ function applyContent() {
   const list = Array.isArray(S.banners) ? S.banners : (S.banner ? [S.banner] : null);
   if (banner && list) {
     const sec = banner.closest(".section");
+    if (sec) sec.style.display = "";
     const shown = list.filter(b => b && b.show !== false);
     if (!shown.length) { if (sec) sec.style.display = "none"; }
     else {
@@ -267,7 +311,7 @@ function applyContent() {
     const t = S.testimonials, sec = tg.closest("section");
     const items = (t.items || []).filter(x => pickL(x.text));
     if (t.show === false || !items.length) { if (sec) sec.style.display = "none"; }
-    else tg.innerHTML = items.map(x => `<div class="testi-card"><div class="stars">★★★★★</div><p>"${escH(pickL(x.text))}"</p><b>— ${escH(pickL(x.name))}</b></div>`).join("");
+    else { if (sec) sec.style.display = ""; } if (!(t.show === false || !items.length)) tg.innerHTML = items.map(x => `<div class="testi-card"><div class="stars">★★★★★</div><p>"${escH(pickL(x.text))}"</p><b>— ${escH(pickL(x.name))}</b></div>`).join("");
   }
   // صفحة التواصل
   const c = S.contact; if (!c) return;

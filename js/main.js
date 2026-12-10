@@ -67,7 +67,7 @@ function annHTML() {
 function renderChrome() {
   const page = document.body.dataset.page;
   const C = (window.SITE && SITE.contact) || {};
-  const WA = C.whatsapp || WHATSAPP_NUMBER;
+  const WA = waNum();
   const params = new URLSearchParams(location.search), curCat = params.get("cat");
   const menuCats = window.CATEGORY_META ? CATEGORY_META.filter(c => c.show_in_menu).map(c => c.key)
                                         : Object.keys(CATEGORIES).filter(k => k !== "all").slice(0, 2);
@@ -92,11 +92,11 @@ function renderChrome() {
     <div class="footer-grid">
       <div><a href="index.html" class="logo"><img src="images/logo-cream.png" alt="Remsh Wear"></a>
         <p style="margin-top:1rem;max-width:300px">براند مصري لِبس الستات، تصميمات هادية وخامات مريحة لكل يوم ولكل مناسبة.</p>
-        <div class="socials"><a href="${C.instagram || "#"}" target="_blank" rel="noopener" aria-label="Instagram">${ICON.ig}</a><a href="${C.facebook || "#"}" target="_blank" rel="noopener" aria-label="Facebook">${ICON.fb}</a><a href="${C.tiktok || "#"}" target="_blank" rel="noopener" aria-label="TikTok">${ICON.tt}</a><a href="https://wa.me/${WA}" aria-label="WhatsApp">${ICON.wa}</a></div>
+        <div class="socials">${[["instagram","Instagram",ICON.ig],["facebook","Facebook",ICON.fb],["tiktok","TikTok",ICON.tt]].filter(([k]) => C[k]).map(([k,l,i]) => `<a href="${escH(C[k])}" target="_blank" rel="noopener" aria-label="${l}">${i}</a>`).join("")}${WA ? `<a href="https://wa.me/${WA}" target="_blank" rel="noopener" aria-label="WhatsApp">${ICON.wa}</a>` : ""}</div>
       </div>
       <div><h4>تسوّقي</h4><ul>${Object.entries(CATEGORIES).filter(([k])=>k!=="all").map(([k,v])=>`<li><a href="shop.html?cat=${k}">${v}</a></li>`).join("")}</ul></div>
-      <div><h4>مساعدة</h4><ul><li><a href="contact.html">تواصلي معانا</a></li><li><a href="#">دليل المقاسات</a></li><li><a href="#">الشحن والتوصيل</a></li><li><a href="#">الاستبدال والاسترجاع</a></li></ul></div>
-      <div><h4>تواصل</h4><ul><li>${escH(pickL(C.address)) || "القاهرة، مصر"}</li><li dir="ltr" style="text-align:right">${escH(C.phone || "+20 100 000 0000")}</li><li>${escH(C.email || "hello@remshwear.com")}</li></ul></div>
+      <div><h4>مساعدة</h4><ul><li><a href="contact.html">تواصلي معانا</a></li><li><a href="policies.html#sizes">دليل المقاسات</a></li><li><a href="policies.html#shipping">الشحن والتوصيل</a></li><li><a href="policies.html#returns">الاستبدال والاسترجاع</a></li></ul></div>
+      <div><h4>تواصل</h4><ul><li>${escH(pickL(C.address)) || "الجيزة، مصر"}</li>${C.phone ? `<li dir="ltr" style="text-align:right">${escH(C.phone)}</li>` : ""}${C.email ? `<li>${escH(C.email)}</li>` : ""}</ul></div>
     </div>
     <div class="copy">© ${new Date().getFullYear()} Remsh Wear. كل الحقوق محفوظة.</div>
   </div></footer>
@@ -157,6 +157,9 @@ function bindCards(root) {
   });
 }
 
+/* رقم الواتساب بصيغة wa.me (01xxxxxxxxx → 201xxxxxxxxx) */
+function waNum() { const C = (window.SITE && SITE.contact) || {}; return String(C.whatsapp || WHATSAPP_NUMBER || "").replace(/\D/g, "").replace(/^0/, "20"); }
+
 /* ---------- Pages ---------- */
 function initHome() {
   const ph = i => PRODUCTS[i] || PRODUCTS[0] || { name: CONFIG.BRAND_NAME, image: "", shape: Object.values(CONFIG.SHAPE_BY_CATEGORY)[0], bg: CONFIG.PLACEHOLDER_COLORS[i % CONFIG.PLACEHOLDER_COLORS.length] };
@@ -174,7 +177,12 @@ function initHome() {
   if (!homeCats.length) $("#cats").closest(".section").style.display = "none";
   const g = $("#featured"); g.innerHTML = PRODUCTS.slice(0, 8).map(card).join(""); bindCards(g);
   if (!PRODUCTS.length) g.closest(".section").style.display = "none";
-  $("#nlForm").onsubmit = e => { e.preventDefault(); e.target.reset(); toast("اشتركتي بنجاح، استني عروضنا!"); };
+  $("#nlForm").onsubmit = async e => {
+    e.preventDefault();
+    const email = e.target.querySelector("input").value.trim();
+    if (DB) { const { error } = await DB.rpc("subscribe", { p_brand: CONFIG.BRAND, p_email: email }); if (error) return toast(I18N.lang === "en" ? "Please check your email" : "راجع الإيميل كده", true); }
+    e.target.reset(); toast("اشتركتي بنجاح، استني عروضنا!");
+  };
 }
 
 function initShop() {
@@ -279,7 +287,7 @@ function initCart() {
     Cart.save(items); render();
   };
   $("#couponBtn").onclick = () => {
-    if ($("#couponIn").value.trim().toUpperCase() === "REMSH10") { discount = .1; toast("كود الخصم اتفعّل: 10%"); }
+    if (false) { discount = .1; toast("كود الخصم اتفعّل: 10%"); }
     else { discount = 0; toast("الكود ده مش صحيح"); }
     render();
   };
@@ -288,13 +296,21 @@ function initCart() {
     if (DB) { location.href = "checkout.html"; return; }
     const lines = items.map(it => { const p = PRODUCTS.find(x => x.id === it.id); return `- ${p.name} | مقاس ${it.size}${colorName(it.color) ? " | " + colorName(it.color) : ""} | عدد ${it.qty} | ${money(p.price * it.qty)}`; });
     const msg = `طلب جديد من موقع Remsh Wear:\n${lines.join("\n")}\n\nالإجمالي: ${money(sub - disc + ship)}`;
-    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`, "_blank");
+    if (!waNum()) return toast("الطلب مش متاح دلوقتي، جرّب كمان شوية", true);
+    window.open(`https://wa.me/${waNum()}?text=${encodeURIComponent(msg)}`, "_blank");
   };
   render();
 }
 
 function initContact() {
-  $("#contactForm").onsubmit = e => { e.preventDefault(); e.target.reset(); toast("رسالتك وصلت، هنرد عليكي في أقرب وقت"); };
+  const C = Object.assign({}, CONFIG.CONTENT_DEFAULTS && CONFIG.CONTENT_DEFAULTS.contact, (window.SITE && SITE.contact) || {});
+  const show = (id, v) => { const el = document.getElementById(id); if (!el) return; const card = el.closest(".ci"); if (v) el.textContent = v; else if (card) card.style.display = "none"; };
+  show("ciPhone", C.phone); show("ciEmail", C.email); show("ciAddress", pickL(C.address) || "الجيزة، مصر");
+  const wa = waNum();
+  const links = [wa && ["https://wa.me/" + wa, "واتساب"], C.facebook && [C.facebook, "فيسبوك"], C.instagram && [C.instagram, "إنستجرام"], C.tiktok && [C.tiktok, "تيك توك"]].filter(Boolean);
+  const box = document.getElementById("contactLinks");
+  if (box) box.innerHTML = links.length ? links.map(([h, t], i) => `<a class="btn ${i ? "btn-outline" : "btn-primary"}" href="${escH(h)}" target="_blank" rel="noopener">${t}</a>`).join("")
+                                        : `<p style="opacity:.75">قنوات التواصل هتتضاف هنا قريب.</p>`;
 }
 
 /* ---------- Boot ---------- */

@@ -10,6 +10,17 @@
   if (lang === "en") html.classList.add("i18n-pending");
 
   const EN = {
+    // ---- إضافات 2026-12-09
+    "توصيل خلال 7 أيام عمل": "Delivery in 7 business days", "خلال 7 أيام عمل لكل المحافظات": "7 business days to all governorates",
+    "كاش عند الاستلام + عربون بانستاباي": "Cash on delivery + InstaPay deposit", "الاستبدال والاسترجاع:": "Exchanges & returns:", "التفاصيل": "Details",
+    "عربون بانستاباي لتأكيد الطلب، والباقي كاش للمندوب": "InstaPay deposit to confirm, the rest in cash to the courier",
+    "عربون انستاباي": "InstaPay deposit", "ابعتي الأوردر على واتساب": "Send your order on WhatsApp", "ابعت الأوردر على واتساب": "Send your order on WhatsApp",
+    "هنكلّمك قريب نأكد الأوردر، وبعدها بيتشحن مع بوسطة ويوصلك خلال 7 أيام عمل.": "We'll contact you soon to confirm. Then it ships with Bosta and arrives within 7 business days.",
+    "الجيزة، مصر": "Giza, Egypt", "قنوات التواصل هتتضاف هنا قريب.": "Contact channels coming soon.",
+    "واتساب": "WhatsApp", "فيسبوك": "Facebook", "إنستجرام": "Instagram", "تيك توك": "TikTok",
+    "تيشيرتات قطن ناعمة بقصّات واسعة مريحة، تلبسيها كل يوم.": "Soft cotton tees in relaxed cuts, for every day.",
+    "تيشيرتات قطن تقيل بقصّات حديثة تنفع لكل يوم.": "Heavyweight cotton tees in modern cuts, for every day.",
+    "الشحن والاستبدال والمقاسات": "Shipping, returns & sizes", "/ السياسات": "/ Policies",
     // ---- header / footer / general
     "الرئيسية": "Home", "المتجر": "Shop", "السلة": "Cart", "بحث": "Search", "مفضلة": "Favorite",
     "تواصلي معانا": "Contact us", "تواصل معانا": "Contact us", "تواصل": "Contact",

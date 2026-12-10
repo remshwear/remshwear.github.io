@@ -39,7 +39,7 @@ const CATEGORIES = {
 const CURRENCY = "ج.م";
 let FREE_SHIPPING_FROM = 1500;
 let SHIPPING_FEE = 60;
-const WHATSAPP_NUMBER = "201000000000"; // غيّر لرقم الواتساب الحقيقي
+const WHATSAPP_NUMBER = ""; // غيّر لرقم الواتساب الحقيقي
 
 /* ===== الألوان ===== (اللون بيتخزن بالشكل "الاسم|#hex") */
 const COLOR_PRESETS = [

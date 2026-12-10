@@ -58,7 +58,7 @@ const CONFIG = {
     "image": ""
   },
   "banner": {
-    "show": true,
+    "show": false,
     "eyebrow": {
       "ar": "عرض لفترة محدودة",
       "en": "Limited-time offer"
@@ -80,7 +80,7 @@ const CONFIG = {
     "image": ""
   },
   "testimonials": {
-    "show": true,
+    "show": false,
     "items": [
       {
         "text": {
@@ -115,19 +115,19 @@ const CONFIG = {
     ]
   },
   "contact": {
-    "phone": "+20 100 000 0000",
-    "whatsapp": "201000000000",
-    "email": "hello@remshwear.com",
+    "phone": "",
+    "whatsapp": "",
+    "email": "",
     "address": {
-      "ar": "القاهرة، مصر",
-      "en": "Cairo, Egypt"
+      "ar": "الجيزة، مصر",
+      "en": "Giza, Egypt"
     },
     "hours": {
       "ar": "مواعيد الرد: يوميًا من 11 الصبح لـ 11 بالليل",
       "en": "Response hours: daily from 11 AM to 11 PM"
     },
     "instagram": "",
-    "facebook": "",
+    "facebook": "https://www.facebook.com/profile.php?id=61597555100626",
     "tiktok": ""
   }
 },
