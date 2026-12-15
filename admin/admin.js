@@ -106,8 +106,8 @@ async function enter(user) {
 async function logout() { await DB.auth.signOut(); location.reload(); }
 
 /* ================= التنقّل ================= */
-const VIEWS = { dashboard: viewDashboard, orders: viewOrders, products: viewProducts, shipping: viewShipping, coupons: viewCoupons, categories: viewCategories, team: viewTeam, content: viewContent, offers: viewOffers, customers: viewCustomers };
-const VIEW_PERM = { offers: "settings", customers: "orders,settings", content: "settings", orders: "orders", products: "products", shipping: "settings", coupons: "settings", categories: "categories", team: "owner" };
+const VIEWS = { dashboard: viewDashboard, orders: viewOrders, products: viewProducts, shipping: viewShipping, coupons: viewCoupons, categories: viewCategories, team: viewTeam, content: viewContent, rail: viewRail, offers: viewOffers, customers: viewCustomers };
+const VIEW_PERM = { offers: "settings", customers: "orders,settings", content: "settings", rail: "settings", orders: "orders", products: "products", shipping: "settings", coupons: "settings", categories: "categories", team: "owner" };
 function go(hash) { location.hash = hash; }
 window.addEventListener("hashchange", () => ME && route());
 function route() {
@@ -976,6 +976,143 @@ async function viewContent() {
     draw(); toast("الصورة اترفعت — دوس حفظ التعديلات");
   };
 }
+/* ================= الشمّاعة (أول الصفحة الرئيسية) ================= */
+// بتشيل الخلفية السادة من الصورة: بتبدأ من حواف الصورة وتمسح أي لون قريب من لون الخلفية لحد ما توصل للقطعة
+async function railCutout(file) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1100 / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(bmp, 0, 0, w, h);
+  const im = x.getImageData(0, 0, w, h), d = im.data, n = w * h;
+  const border = [];
+  for (let i = 0; i < w; i += 2) border.push(i, (h - 1) * w + i);
+  for (let j = 0; j < h; j += 2) border.push(j * w, j * w + w - 1);
+  const med = ch => { const v = border.map(p => d[p * 4 + ch]).sort((a, b) => a - b); return v[v.length >> 1]; };
+  const bg = [med(0), med(1), med(2)];
+  const dist = new Float32Array(n);
+  for (let p = 0; p < n; p++) { const r = d[p * 4] - bg[0], g = d[p * 4 + 1] - bg[1], b = d[p * 4 + 2] - bg[2]; dist[p] = Math.sqrt(r * r + g * g + b * b); }
+  const T = 24, isBg = new Uint8Array(n), q = new Int32Array(n); let qh = 0, qt = 0;
+  for (const p of border) if (!isBg[p] && dist[p] < T) { isBg[p] = 1; q[qt++] = p; }
+  while (qh < qt) { const p = q[qh++], px = p % w;
+    for (const nb of [p - 1, p + 1, p - w, p + w]) { if (nb < 0 || nb >= n) continue; if ((nb === p - 1 && px === 0) || (nb === p + 1 && px === w - 1)) continue;
+      if (!isBg[nb] && dist[nb] < T) { isBg[nb] = 1; q[qt++] = nb; } } }
+  let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let p = 0; p < n; p++) {
+    const a = isBg[p] ? Math.max(0, Math.min(1, (dist[p] - 6) / 16)) : 1;
+    d[p * 4 + 3] = Math.round(a * 255);
+    if (a > .1) { const px = p % w, py = (p / w) | 0; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
+  }
+  if (x1 <= x0) throw new Error("مفيش قطعة واضحة في الصورة");
+  x.putImageData(im, 0, 0);
+  const pad = Math.round(Math.max(w, h) * .01);
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
+  const o = document.createElement("canvas"); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+  o.getContext("2d").drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return await new Promise(res => o.toBlob(b => res(b), "image/webp", .9));
+}
+
+async function viewRail() {
+  const main = $("#main");
+  main.innerHTML = `<div class="page-title"><h1>الشمّاعة</h1></div><div class="muted">جاري التحميل…</div>`;
+  const [{ data: row }, { data: prods }] = await Promise.all([
+    DB.from("site_content").select("data").eq("brand", CONFIG.BRAND).maybeSingle(),
+    DB.from("products").select("id,name,colors,images,active,price,stock").eq("brand", CONFIG.BRAND).order("sort"),
+  ]);
+  const P = prods || [];
+  const R = JSON.parse(JSON.stringify((row && row.data && row.data.rail) || {}));
+  const def = { enabled: true, title: { ar: "الشمّاعة", en: "The Rail" }, meta: { ar: "الكوليكشن الجديدة", en: "New collection" }, sub: { ar: "", en: "" },
+    hint: { ar: "دوسي على أي قطعة\nعشان تشوفيها من قريب", en: "Tap any piece\nto see it up close" }, text: { ar: "", en: "" }, items: [] };
+  for (const k in def) if (R[k] === undefined) R[k] = def[k];
+  let autoCut = true;
+  const pair = (key, label, area) => `<div class="field"><label>${label}</label><div class="row">
+      ${area ? `<textarea data-rp="${key}.ar" rows="2" placeholder="عربي">${esc(R[key].ar || "")}</textarea><textarea data-rp="${key}.en" rows="2" dir="ltr" placeholder="English">${esc(R[key].en || "")}</textarea>`
+             : `<input data-rp="${key}.ar" value="${esc(R[key].ar || "")}" placeholder="عربي"><input data-rp="${key}.en" dir="ltr" value="${esc(R[key].en || "")}" placeholder="English">`}</div></div>`;
+  const imgSlot = (i, key, label, req) => { const u = R.items[i][key] || "";
+    return `<div style="text-align:center"><div class="imgs">${u ? `<div class="img-box" style="width:110px;height:120px;background:#F4F1EA"><img src="${esc(u)}" style="object-fit:contain"><button type="button" data-rrm="${i}:${key}">×</button></div>` : ""}
+      <label class="img-add" style="width:110px;height:120px">${u ? "تغيير" : "+ " + label}<input type="file" accept="image/*" class="hidden" data-rup="${i}:${key}"></label></div>
+      <small class="muted">${label}${req ? " *" : " (اختياري)"}</small></div>`; };
+  const colorsOf = id => { const p = P.find(x => String(x.id) === String(id)); return (p && p.colors) || []; };
+  const itemCard = (it, i) => {
+    const p = P.find(x => String(x.id) === String(it.product)); const cols = colorsOf(it.product);
+    const warn = !p ? "اختار المنتج" : !it.front ? "ارفع صورة القدام" : p.active === false ? "المنتج مقفول في المتجر، مش هيظهر" : "";
+    return `<div class="card" style="padding:1rem;margin-bottom:.8rem;background:#FAFBFC">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin-bottom:.7rem">
+        <b>قطعة ${i + 1}${warn ? ` <span style="color:#B45309;font-weight:600;font-size:.85rem">— ${warn}</span>` : ""}</b>
+        <div style="display:flex;gap:.4rem;align-items:center">
+          <label style="display:flex;gap:.4rem;align-items:center;font-weight:700;font-size:.9rem"><span class="switch"><input type="checkbox" data-rshow="${i}" ${it.show !== false ? "checked" : ""}><span></span></span>ظاهرة</label>
+          <button type="button" class="btn btn-light btn-sm" data-rmv="${i}:-1" ${i === 0 ? "disabled" : ""}>↑</button>
+          <button type="button" class="btn btn-light btn-sm" data-rmv="${i}:1" ${i === R.items.length - 1 ? "disabled" : ""}>↓</button>
+          <button type="button" class="btn btn-danger btn-sm" data-rdel="${i}">حذف</button></div></div>
+      <div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:flex-start">
+        ${imgSlot(i, "front", "صورة القدام", true)}${imgSlot(i, "back", "صورة الضهر")}
+        <div style="flex:1;min-width:220px;display:grid;gap:.6rem">
+          <div class="field"><label>المنتج</label><select data-rprod="${i}"><option value="">— اختار المنتج —</option>${P.map(x => `<option value="${x.id}" ${String(x.id) === String(it.product) ? "selected" : ""}>${esc(x.name)}${x.active === false ? " (مقفول)" : ""}</option>`).join("")}</select>
+            <small class="muted">السعر والمقاسات والمخزون بتيجي من صفحة المنتج.</small></div>
+          <div class="field"><label>اللون اللي في الصورة</label><select data-rcol="${i}"><option value="">${cols.length ? "— اختار اللون —" : "المنتج ملوش ألوان"}</option>${cols.map(c => `<option value="${esc(c)}" ${c === it.color ? "selected" : ""}>${esc(colorName(c) || c)}</option>`).join("")}</select></div>
+        </div></div></div>`; };
+  const draw = () => {
+    main.innerHTML = `<div class="page-title"><h1>الشمّاعة</h1><div style="display:flex;gap:.5rem"><a class="btn btn-light" href="../index.html" target="_blank">فتح المتجر ↗</a><button class="btn btn-main" id="railSave">حفظ</button></div></div>
+    <p class="muted" style="margin-bottom:1rem;font-size:.9rem">الشمّاعة بتظهر في أول الصفحة الرئيسية بدل الواجهة القديمة. كل قطعة = منتج بلون معيّن وصورته على شماعة. لو مفيش ولا قطعة جاهزة، الواجهة القديمة بتفضل ظاهرة.</p>
+    <div class="form-grid">
+      <div class="card"><h3>الإعدادات</h3>
+        <label style="display:flex;gap:.6rem;align-items:center;font-weight:700;margin-bottom:.8rem"><span class="switch"><input type="checkbox" id="railOn" ${R.enabled !== false ? "checked" : ""}><span></span></span>الشمّاعة ظاهرة في أول الصفحة الرئيسية</label>
+        ${pair("meta", "السطر العريض اللي فوق على اليمين")}${pair("sub", "السطر اللي تحته")}${pair("hint", "الجملة اللي فوق على الشمال", true)}
+        ${pair("title", "الكلمة الكبيرة اللي تحت")}${pair("text", "الوصف جنبها", true)}</div>
+      <div class="card"><h3>القطع على الشمّاعة <span class="muted" style="font-weight:500;font-size:.85rem">— بالترتيب من اليمين</span></h3>
+        <label style="display:flex;gap:.6rem;align-items:center;font-weight:700;margin-bottom:.4rem"><span class="switch"><input type="checkbox" id="railCut" ${autoCut ? "checked" : ""}><span></span></span>شيل خلفية الصورة أوتوماتيك وأنا برفعها</label>
+        <p class="muted" style="font-size:.85rem;margin:0 0 1rem">صوّر القطعة على شماعة قدام حيطة سادة فاتحة، والشماعة في نص الصورة من فوق. لو الصورة خلفيتها شفافة أصلاً (PNG)، اقفل الاختيار ده.</p>
+        ${R.items.map(itemCard).join("") || `<p class="muted">لسه مفيش قطع — دوس "قطعة جديدة".</p>`}
+        <button type="button" class="btn btn-light btn-sm" id="railAddItem">+ قطعة جديدة</button></div>
+      <button class="btn btn-main" id="railSave2" style="justify-self:start">حفظ</button>
+    </div>`;
+  };
+  const collect = () => {
+    const on = $("#railOn", main); if (on) R.enabled = on.checked;
+    $$("[data-rp]", main).forEach(el => { const [k, l] = el.dataset.rp.split("."); R[k] = R[k] || {}; R[k][l] = el.value.trim(); });
+    $$("[data-rshow]", main).forEach(el => { R.items[+el.dataset.rshow].show = el.checked; });
+    const c = $("#railCut", main); if (c) autoCut = c.checked;
+  };
+  draw();
+  main.onclick = async e => {
+    const t = e.target;
+    if (t.id === "railSave" || t.id === "railSave2") {
+      collect(); t.disabled = true;
+      const { data: fresh } = await DB.from("site_content").select("data").eq("brand", CONFIG.BRAND).maybeSingle();
+      const data = (fresh && fresh.data) || {}; data.rail = R;
+      const { error } = fresh ? await DB.from("site_content").update({ data, updated_at: new Date().toISOString() }).eq("brand", CONFIG.BRAND)
+                              : await DB.from("site_content").insert({ brand: CONFIG.BRAND, data });
+      t.disabled = false;
+      const ready = R.items.filter(it => it.show !== false && it.front && P.some(p => String(p.id) === String(it.product) && p.active !== false)).length;
+      return toast(error ? "ما اتحفظش: " + error.message : `اتحفظ ✓ — ${ready} قطعة ظاهرة على الشمّاعة`, !!error);
+    }
+    if (t.id === "railAddItem") { collect(); R.items.push({ product: "", color: "", front: "", back: "", show: true }); return draw(); }
+    const del = t.closest("[data-rdel]"); if (del) { if (!(await confirmBox("تشيل القطعة دي من الشمّاعة؟ (المنتج نفسه مش هيتمسح)", "شيل", true))) return; collect(); R.items.splice(+del.dataset.rdel, 1); return draw(); }
+    const mv = t.closest("[data-rmv]"); if (mv) { collect(); const [i, d] = mv.dataset.rmv.split(":").map(Number); [R.items[i], R.items[i + d]] = [R.items[i + d], R.items[i]]; return draw(); }
+    const rm = t.closest("[data-rrm]"); if (rm) { collect(); const [i, k] = rm.dataset.rrm.split(":"); R.items[+i][k] = ""; return draw(); }
+  };
+  main.onchange = async e => {
+    const t = e.target;
+    if (t.dataset.rprod !== undefined) { collect(); const it = R.items[+t.dataset.rprod]; it.product = t.value; const cols = colorsOf(t.value); if (!cols.includes(it.color)) it.color = cols.length === 1 ? cols[0] : ""; return draw(); }
+    if (t.dataset.rcol !== undefined) { R.items[+t.dataset.rcol].color = t.value; return; }
+    if (t.id === "railCut") { autoCut = t.checked; return; }
+    const up = t.dataset.rup; if (!up) return;
+    const f = t.files[0]; if (!f) return;
+    if (f.size > 12 * 1024 * 1024) return toast("الصورة أكبر من 12MB", true);
+    collect(); const [i, key] = up.split(":");
+    let blob = f, ext = (f.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+    try {
+      if (autoCut) { toast("بشيل الخلفية…"); blob = await railCutout(f); ext = blob.type === "image/webp" ? "webp" : "png"; }
+    } catch (err) { return toast("ما عرفتش أشيل الخلفية: " + err.message + " — جرّب صورة خلفيتها سادة أكتر، أو اقفل الشيل الأوتوماتيك", true); }
+    toast("جاري رفع الصورة…");
+    const path = `${CONFIG.BRAND}/rail-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    const { error } = await DB.storage.from("products").upload(path, blob, { cacheControl: "31536000", contentType: blob.type || f.type });
+    if (error) return toast("الصورة ما اترفعتش: " + error.message, true);
+    R.items[+i][key] = DB.storage.from("products").getPublicUrl(path).data.publicUrl;
+    draw(); toast("الصورة اترفعت — دوس حفظ");
+  };
+}
+
 /* ================= العروض والنقاط ================= */
 async function viewOffers() {
   const main = $("#main");
