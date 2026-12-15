@@ -322,5 +322,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   const page = document.body.dataset.page;
   ({ home: initHome, shop: initShop, product: initProduct, cart: initCart, contact: initContact, checkout: initCheckout, success: initSuccess }[page] || (() => {}))();
   if (typeof applyContent === "function") applyContent();
+  if (window.Rail) try { Rail.boot(); } catch (e) { console.error("rail", e); }
   if (window.G) G.boot();
 });
