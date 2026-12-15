@@ -423,7 +423,7 @@ async function openOrder(id) {
 let PRODS = [];
 async function viewProducts() {
   const main = $("#main");
-  main.innerHTML = `<div class="page-title"><h1>المنتجات</h1><button class="btn btn-main" id="addProd">+ منتج جديد</button></div>
+  main.innerHTML = `<div class="page-title"><h1>المنتجات</h1><div style="display:flex;gap:.5rem"><button class="btn btn-light" id="impProd">استيراد من Excel</button><button class="btn btn-main" id="addProd">+ منتج جديد</button></div></div>
     <div class="toolbar"><input class="search" id="q" placeholder="ابحث باسم المنتج…">
       <select class="search" id="catF" style="flex:0 0 180px"><option value="">كل الأقسام</option>${Object.entries(PROD_CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
     <div class="table-wrap"><table><thead><tr><th></th><th>المنتج</th><th>القسم</th><th>السعر</th><th>المخزون</th><th>ظاهر في المتجر</th></tr></thead>
@@ -445,6 +445,7 @@ async function viewProducts() {
   };
   $("#q").oninput = draw; $("#catF").onchange = draw;
   $("#addProd").onclick = () => editProduct(null);
+  $("#impProd").onclick = () => importProducts();
   $("#rows").onclick = async e => {
     const a = e.target.closest("[data-active]");
     if (a) { const { error } = await DB.from("products").update({ active: a.checked }).eq("id", +a.dataset.active);
@@ -1052,7 +1053,7 @@ async function viewRail() {
           <div class="field"><label>اللون اللي في الصورة</label><select data-rcol="${i}"><option value="">${cols.length ? "— اختار اللون —" : "المنتج ملوش ألوان"}</option>${cols.map(c => `<option value="${esc(c)}" ${c === it.color ? "selected" : ""}>${esc(colorName(c) || c)}</option>`).join("")}</select></div>
         </div></div></div>`; };
   const draw = () => {
-    main.innerHTML = `<div class="page-title"><h1>الشمّاعة</h1><div style="display:flex;gap:.5rem"><a class="btn btn-light" href="../index.html" target="_blank">فتح المتجر ↗</a><button class="btn btn-main" id="railSave">حفظ</button></div></div>
+    main.innerHTML = `<div class="page-title"><h1>الشمّاعة</h1><div style="display:flex;gap:.5rem"><a class="btn btn-light" href="../index.html" target="_blank">فتح المتجر ↗</a><button class="btn btn-light" id="railImp">استيراد من Excel</button><button class="btn btn-main" id="railSave">حفظ</button></div></div>
     <p class="muted" style="margin-bottom:1rem;font-size:.9rem">الشمّاعة بتظهر في أول الصفحة الرئيسية بدل الواجهة القديمة. كل قطعة = منتج بلون معيّن وصورته على شماعة. لو مفيش ولا قطعة جاهزة، الواجهة القديمة بتفضل ظاهرة.</p>
     <div class="form-grid">
       <div class="card"><h3>الإعدادات</h3>
@@ -1086,6 +1087,7 @@ async function viewRail() {
       const ready = R.items.filter(it => it.show !== false && it.front && P.some(p => String(p.id) === String(it.product) && p.active !== false)).length;
       return toast(error ? "ما اتحفظش: " + error.message : `اتحفظ ✓ — ${ready} قطعة ظاهرة على الشمّاعة`, !!error);
     }
+    if (t.id === "railImp") return importRail(() => viewRail());
     if (t.id === "railAddItem") { collect(); R.items.push({ product: "", color: "", front: "", back: "", show: true }); return draw(); }
     const del = t.closest("[data-rdel]"); if (del) { if (!(await confirmBox("تشيل القطعة دي من الشمّاعة؟ (المنتج نفسه مش هيتمسح)", "شيل", true))) return; collect(); R.items.splice(+del.dataset.rdel, 1); return draw(); }
     const mv = t.closest("[data-rmv]"); if (mv) { collect(); const [i, d] = mv.dataset.rmv.split(":").map(Number); [R.items[i], R.items[i + d]] = [R.items[i + d], R.items[i]]; return draw(); }
@@ -1284,3 +1286,251 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { const l = 
 $("#menuBtn").onclick = () => $(".side").classList.toggle("open");
 $("#logoutBtn").onclick = logout;
 boot();
+
+/* ================= الاستيراد من Excel ================= */
+const XLSX_SRC = "../js/vendor/xlsx.full.min.js";
+function loadXLSX() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((ok, no) => { const s = document.createElement("script"); s.src = XLSX_SRC;
+    s.onload = () => ok(window.XLSX); s.onerror = () => no(new Error("مكتبة Excel ما اتحملتش — اتأكد من النت")); document.head.appendChild(s); });
+}
+const arNorm = s => String(s ?? "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
+  .replace(/\(.*?\)|\*/g, "").replace(/[ً-ْ]/g, "").replace(/[\s_\-]+/g, " ").trim().toLowerCase();
+const splitList = s => String(s ?? "").split(/[,،;\n]+/).map(x => x.trim()).filter(Boolean);
+const yesNo = (v, def = true) => { const s = arNorm(v); if (!s) return def; return !["لا", "no", "false", "0", "مخفي", "مقفول", "x"].includes(s); };
+function sheetRows(XLSX, wb, prefer) {
+  const name = wb.SheetNames.find(n => prefer.some(p => arNorm(n).includes(arNorm(p)))) || wb.SheetNames[0];
+  return XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: "", raw: false });
+}
+function mapCols(row, spec) {   // spec: {field: [aliases]}
+  const out = {};
+  for (const [h, v] of Object.entries(row)) { const n = arNorm(h);
+    for (const [f, al] of Object.entries(spec)) if (al.some(a => arNorm(a) === n)) { out[f] = String(v ?? "").trim(); break; } }
+  return out;
+}
+const COLOR_ALIAS = { "بينك": "وردي", "pink": "وردي", "روز": "وردي", "black": "أسود", "white": "أبيض", "offwhite": "أوف وايت", "off white": "أوف وايت",
+  "olive": "زيتي", "navy": "كحلي", "red": "أحمر", "beige": "بيج", "اسود": "أسود", "ابيض": "أبيض" };
+function parseColor(tok) {   // "اسم" أو "اسم|#hex" أو "اسم #hex"
+  let [n, h] = tok.includes("|") ? tok.split("|") : [tok.replace(/#[0-9a-f]{3,6}\b/i, "").trim(), (tok.match(/#[0-9a-f]{3,6}\b/i) || [])[0]];
+  n = (n || "").trim();
+  if (h) return { val: `${n || h}|${h}` };
+  const key = COLOR_ALIAS[arNorm(n)] || n;
+  const p = COLOR_PRESETS.find(([pn]) => arNorm(pn) === arNorm(key));
+  return p ? { val: `${p[0]}|${p[1]}` } : { val: `${n}|#999999`, warn: `اللون "${n}" مش في القايمة — حطيته رمادي، تقدر تكتب الكود كدا: ${n}|#AABBCC` };
+}
+function parseStock(s) {
+  const st = {};
+  for (const tok of splitList(s)) { const m = tok.match(/^(.+?)\s*[:=]\s*([\d٠-٩]+)\s*$/);
+    if (m) st[m[1].trim()] = parseInt(arNorm(m[2])) || 0; else st[tok] = 0; }
+  return st;
+}
+const isUrl = s => /^https?:\/\//i.test(s);
+const baseName = s => String(s).split(/[\\/]/).pop().toLowerCase();
+
+/* مودال عام: ملف الشيت + الصور + معاينة + تنفيذ */
+function importModal({ title, help, extra = "", template, parse, run }) {
+  const w = document.createElement("div"); w.className = "modal-wrap";
+  w.innerHTML = `<div class="modal" style="width:min(980px,100%)">
+    <div class="dr-head"><h2>${title}</h2><button class="x" data-close>×</button></div>
+    <div class="form-grid">
+      <div class="card" style="background:#FAFBFC"><b>1. نزّل القالب واملاه</b>
+        <p class="muted" style="font-size:.88rem;margin:.3rem 0 .6rem">${help}</p>
+        <button type="button" class="btn btn-light btn-sm" id="imTpl">⬇ تنزيل القالب (Excel)</button></div>
+      <div class="card" style="background:#FAFBFC"><b>2. ارفع الشيت</b>
+        <div style="margin-top:.5rem"><input type="file" id="imFile" accept=".xlsx,.xls,.csv"></div>${extra}</div>
+      <div class="card" style="background:#FAFBFC"><b>3. الصور <span class="muted" style="font-weight:500">(لو كاتب أسامي ملفات في الشيت)</span></b>
+        <p class="muted" style="font-size:.85rem;margin:.3rem 0 .5rem">اختار الصور من جهازك — تقدر تختار من أكتر من فولدر، كل مرة بتتضاف على اللي قبلها. الروابط (https) مش محتاجة رفع.</p>
+        <input type="file" id="imImgs" accept="image/*" multiple> <span class="muted" id="imImgN" style="font-size:.85rem"></span></div>
+      <div id="imPrev"></div>
+      <div class="actions" style="justify-content:flex-end;border-top:1px solid #F0F1F4;padding-top:1rem">
+        <button type="button" class="btn btn-light" data-close>إلغاء</button><button type="button" class="btn btn-main" id="imGo" disabled>استيراد</button></div>
+    </div></div>`;
+  document.body.appendChild(w);
+  const files = new Map(); let items = null;
+  const refresh = () => {
+    $("#imImgN", w).textContent = files.size ? `${new Set(files.values()).size} صورة متختارة` : "";
+    if (!items) return;
+    const need = new Set(items.flatMap(it => it.files || []));
+    const missing = [...need].filter(n => !files.has(n) && !files.has(n.replace(/\.[^.]+$/, "")));
+    items.forEach(it => { it.miss = (it.files || []).filter(n => missing.includes(n)); });
+    const bad = items.filter(it => it.errs.length || it.miss.length).length;
+    $("#imPrev", w).innerHTML = `<div class="card"><b>المعاينة</b> <span class="muted">— ${items.length} صف${bad ? ` · <span style="color:#B91C1C">${bad} فيهم مشكلة ومش هيتستوردوا</span>` : " · كله تمام ✓"}${missing.length ? ` · ناقص ${missing.length} صورة` : ""}</span>
+      <div class="table-wrap" style="margin-top:.6rem;max-height:340px;overflow:auto"><table><thead><tr><th>#</th><th>الحالة</th><th>التفاصيل</th><th>ملاحظات</th></tr></thead><tbody>
+      ${items.map((it, i) => { const errs = [...it.errs, ...it.miss.map(n => `الصورة "${n}" مش متختارة`)];
+        return `<tr><td>${it.row || i + 2}</td><td><span class="badge ${errs.length ? "b-returned" : ""}">${errs.length ? "مش هيتستورد" : esc(it.status)}</span></td><td>${it.label}</td>
+        <td style="font-size:.8rem">${errs.map(e => `<div style="color:#B91C1C">${esc(e)}</div>`).join("")}${(it.warns || []).map(e => `<div style="color:#B45309">${esc(e)}</div>`).join("")}</td></tr>`; }).join("")}
+      </tbody></table></div></div>`;
+    $("#imGo", w).disabled = !items.some(it => !it.errs.length && !it.miss.length);
+    $("#imGo", w).textContent = `استيراد ${items.filter(it => !it.errs.length && !it.miss.length).length}`;
+  };
+  w.addEventListener("click", async e => {
+    const t = e.target;
+    if (t === w || t.closest("[data-close]")) return w.remove();
+    if (t.id === "imTpl") { try { const X = await loadXLSX(); template(X); } catch (err) { toast(err.message, true); } }
+    if (t.id === "imGo") {
+      t.disabled = true; const ok = items.filter(it => !it.errs.length && !it.miss.length);
+      try {
+        const urls = new Map(); const need = [...new Set(ok.flatMap(it => it.files || []))];
+        for (let i = 0; i < need.length; i++) {
+          t.textContent = `برفع الصور ${i + 1}/${need.length}…`;
+          const n = need[i]; let f = files.get(n) || files.get(n.replace(/\.[^.]+$/, ""));
+          if (w._prep) f = await w._prep(f);
+          urls.set(n, await w._upload(f));
+        }
+        t.textContent = "بحفظ…";
+        const msg = await run(ok, n => isUrl(n) ? n : urls.get(baseName(n)), w);
+        w.remove(); toast(msg);
+      } catch (err) { t.disabled = false; t.textContent = "حاول تاني"; toast("حصلت مشكلة: " + err.message, true); }
+    }
+  });
+  w.addEventListener("change", async e => {
+    const t = e.target;
+    if (t.id === "imImgs") { [...t.files].forEach(f => { files.set(baseName(f.name), f); files.set(baseName(f.name).replace(/\.[^.]+$/, ""), f); }); t.value = "";
+      files.size; refresh(); $("#imImgN", w).textContent = `${new Set(files.values()).size} صورة متختارة`; }
+    if (t.id === "imFile" || t.dataset.reparse !== undefined) {
+      const f = $("#imFile", w).files[0]; if (!f) return;
+      try { const X = await loadXLSX(); const wb = X.read(await f.arrayBuffer(), { type: "array" });
+        items = await parse(X, wb, w);
+        if (!items.length) { $("#imPrev", w).innerHTML = `<p style="color:#B91C1C">الشيت فاضي أو أسامي الأعمدة مش زي القالب.</p>`; return; }
+        refresh(); $("#imImgN", w).textContent = files.size ? `${new Set(files.values()).size} صورة متختارة` : "";
+      } catch (err) { toast("ما عرفتش أقرا الملف: " + err.message, true); }
+    }
+  });
+  w._upload = async (f, prefix = "") => {
+    const ext = (f.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const path = `${CONFIG.BRAND}/${prefix}${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { error } = await DB.storage.from("products").upload(path, f, { cacheControl: "31536000", contentType: f.type || "image/" + ext });
+    if (error) throw new Error(`الصورة ${f.name}: ${error.message}`);
+    return DB.storage.from("products").getPublicUrl(path).data.publicUrl;
+  };
+  return w;
+}
+function saveTemplate(X, name, sheets) {   // sheets: [[sheetName, aoa, colWidths]]
+  const wb = X.utils.book_new();
+  for (const [n, aoa, cw] of sheets) { const ws = X.utils.aoa_to_sheet(aoa); if (cw) ws["!cols"] = cw.map(wch => ({ wch })); X.utils.book_append_sheet(wb, ws, n); }
+  wb.Workbook = { Views: [{ RTL: true }] };
+  X.writeFile(wb, name);
+}
+
+const PROD_SPEC = {
+  name: ["الاسم", "اسم المنتج", "name"], name_en: ["الاسم بالانجليزي", "name_en", "name en", "english name"], category: ["القسم", "category"],
+  price: ["السعر", "price"], old_price: ["السعر قبل الخصم", "old_price", "old price"], tag: ["الشاره", "tag"], sort: ["الترتيب", "sort"],
+  description: ["الوصف", "description"], description_en: ["الوصف بالانجليزي", "description_en"], stock: ["المقاسات والكميات", "المقاسات", "stock", "sizes"],
+  colors: ["الالوان", "colors"], images: ["الصور", "images"], active: ["ظاهر", "ظاهر في المتجر", "active"],
+};
+function importProducts() {
+  importModal({
+    title: "استيراد منتجات من Excel",
+    help: "كل صف = منتج. لو اسم المنتج موجود قبل كدا، بيتعدّل بدل ما يتكرر (والخانات الفاضية بتفضل زي ما هي). المقاسات بتتكتب كدا: <b dir=ltr>S:10, M:12, L:8</b> — الألوان: <b>أسود, أوف وايت, زيتي</b> — الصور: أسامي الملفات أو روابط، مفصولة بفاصلة (أول صورة هي الأساسية).",
+    template: X => saveTemplate(X, `products-template-${CONFIG.BRAND}.xlsx`, [
+      ["المنتجات", [["الاسم *", "الاسم بالإنجليزي", "القسم", "السعر *", "السعر قبل الخصم", "الشارة", "الترتيب", "الوصف", "الوصف بالإنجليزي", "المقاسات والكميات *", "الألوان", "الصور", "ظاهر"],
+        ["تيشيرت أوفر سايز", "Oversized tee", Object.values(PROD_CATS)[0] || "", 650, 800, "جديد", 1, "قطن 100%", "100% cotton", "S:10, M:15, L:12, XL:8", "أسود, أوف وايت", "tee_black_front.png, tee_black_back.png", "نعم"]],
+        [22, 18, 14, 10, 14, 8, 8, 24, 20, 26, 24, 40, 8]],
+      ["شرح", [["الخانة", "إزاي تكتبها"], ["الاسم *", "لازم. لو موجود قبل كدا المنتج بيتعدّل"], ["القسم", "اسم القسم زي ما هو في الموقع: " + Object.values(PROD_CATS).join(" / ")],
+        ["السعر *", "رقم بس"], ["الشارة", "جديد / خصم / فاضي"], ["الترتيب", "الرقم الأصغر يظهر الأول"], ["المقاسات والكميات *", "S:10, M:15 — أو: مقاس واحد:20"],
+        ["الألوان", "أسماء من القايمة مفصولة بفاصلة، أو لون جديد كدا: زيتي فاتح|#8A9A5B"], ["الصور", "أسامي ملفات الصور (هتختارها وانت بتستورد) أو روابط https، مفصولة بفاصلة"],
+        ["ظاهر", "نعم / لا (لو فاضي = نعم)"], [], ["الألوان المتاحة", COLOR_PRESETS.map(c => c[0]).join("، ")]], [22, 90]],
+    ]),
+    parse: async (X, wb) => {
+      const { data: ex } = await DB.from("products").select("id,name,stock").eq("brand", CONFIG.BRAND);
+      const rows = sheetRows(X, wb, ["المنتجات", "products"]);
+      return rows.map((r, i) => {
+        const c = mapCols(r, PROD_SPEC); const errs = [], warns = [];
+        if (!Object.values(c).some(Boolean)) return null;
+        const old = (ex || []).find(p => p.name.trim() === (c.name || "").trim());
+        if (!c.name) errs.push("الاسم فاضي");
+        const price = c.price ? +arNorm(c.price).replace(/[^\d.]/g, "") : NaN;
+        if (!old && !(price >= 0)) errs.push("السعر فاضي أو مش رقم");
+        let cat = null;
+        if (c.category) { const n = arNorm(c.category); cat = Object.keys(PROD_CATS).find(k => arNorm(k) === n || arNorm(PROD_CATS[k]).replace(" (مخفي)", "") === n.replace(" مخفي", "") || arNorm(PROD_CATS[k]) === n);
+          if (!cat) { errs.push(`القسم "${c.category}" مش موجود`); } }
+        else if (!old) { cat = Object.keys(PROD_CATS)[0]; warns.push(`القسم فاضي — هيتحط في "${PROD_CATS[cat]}"`); }
+        const stock = c.stock ? parseStock(c.stock) : null;
+        if (!old && (!stock || !Object.keys(stock).length)) errs.push("المقاسات فاضية");
+        const colors = c.colors ? splitList(c.colors).map(parseColor) : null;
+        (colors || []).forEach(x => x.warn && warns.push(x.warn));
+        const imgs = c.images ? splitList(c.images) : null;
+        const it = { row: i + 2, c, old, cat, price, stock, colors: colors && colors.map(x => x.val), imgs, errs, warns,
+          files: (imgs || []).filter(s => !isUrl(s)).map(baseName), status: old ? "تحديث" : "جديد" };
+        it.label = `<b>${esc(c.name || "—")}</b> <span class="muted">${c.price ? money(price) : ""}${stock ? ` · <span dir="ltr">${Object.entries(stock).map(([s, q]) => `${esc(s)}:${q}`).join(" ")}</span>` : ""}${colors ? " · " + colors.length + " لون" : ""}${imgs ? " · " + imgs.length + " صورة" : ""}</span>`;
+        return it;
+      }).filter(Boolean);
+    },
+    run: async (ok, urlOf) => {
+      let n = 0, u = 0;
+      for (const it of ok) {
+        const c = it.c, row = {};
+        if (!it.old) Object.assign(row, { brand: CONFIG.BRAND, active: true, sort: 0, colors: [], images: [], description: "", tag: null });
+        row.name = c.name.trim();
+        if (c.name_en) row.name_en = c.name_en; if (it.cat) row.category = it.cat; if (c.price) row.price = it.price;
+        if (c.old_price) row.old_price = +arNorm(c.old_price).replace(/[^\d.]/g, "") || null;
+        if (c.tag) row.tag = ["جديد", "خصم"].find(t => arNorm(t) === arNorm(c.tag)) || null;
+        if (c.sort) row.sort = parseInt(arNorm(c.sort)) || 0;
+        if (c.description) row.description = c.description; if (c.description_en) row.description_en = c.description_en;
+        if (it.stock) row.stock = it.stock; if (it.colors) row.colors = it.colors;
+        if (it.imgs) row.images = it.imgs.map(urlOf).filter(Boolean);
+        if (c.active) row.active = yesNo(c.active);
+        const { error } = it.old ? await DB.from("products").update(row).eq("id", it.old.id) : await DB.from("products").insert(row);
+        if (error) throw new Error(`"${c.name}": ${error.message}`);
+        it.old ? u++ : n++;
+      }
+      if (location.hash.startsWith("#products")) route();
+      return `اتستورد ✓ — ${n} منتج جديد${u ? ` و ${u} اتعدّل` : ""}`;
+    },
+  });
+}
+
+const RAIL_SPEC = { product: ["المنتج", "اسم المنتج", "product"], color: ["اللون", "color"], front: ["صوره القدام", "القدام", "front"],
+  back: ["صوره الضهر", "الضهر", "back"], show: ["ظاهره", "ظاهر", "show"] };
+function importRail(onDone) {
+  const w = importModal({
+    title: "استيراد قطع الشمّاعة من Excel",
+    help: "كل صف = قطعة على الشمّاعة بالترتيب من اليمين. المنتج لازم يكون موجود في المنتجات (اكتب اسمه زي ما هو)، واللون لازم يكون من ألوان المنتج. الصور: اسم الملف أو رابط.",
+    extra: `<div style="margin-top:.7rem;display:grid;gap:.4rem">
+      <label style="display:flex;gap:.5rem;align-items:center"><input type="radio" name="imMode" value="add" checked> ضيفهم بعد القطع الموجودة</label>
+      <label style="display:flex;gap:.5rem;align-items:center"><input type="radio" name="imMode" value="replace"> امسح القطع الموجودة وحط دول مكانها</label>
+      <label style="display:flex;gap:.5rem;align-items:center"><input type="checkbox" id="imCut" checked> شيل خلفية الصور أوتوماتيك (الصور الشفافة PNG بتفضل زي ما هي)</label></div>`,
+    template: X => saveTemplate(X, `rail-template-${CONFIG.BRAND}.xlsx`, [
+      ["الشماعة", [["المنتج *", "اللون", "صورة القدام *", "صورة الضهر", "ظاهرة"], ["تيشيرت أوفر سايز", "أسود", "tee_black_front.png", "tee_black_back.png", "نعم"]], [28, 14, 30, 30, 8]],
+      ["شرح", [["الخانة", "إزاي تكتبها"], ["المنتج *", "اسم المنتج زي ما هو في صفحة المنتجات"], ["اللون", "واحد من ألوان المنتج (لو المنتج ليه لون واحد ممكن تسيبه فاضي)"],
+        ["صورة القدام *", "اسم ملف الصورة أو رابط https"], ["صورة الضهر", "اختياري"], ["ظاهرة", "نعم / لا"]], [18, 70]],
+    ]),
+    parse: async (X, wb) => {
+      const { data: P } = await DB.from("products").select("id,name,colors,active").eq("brand", CONFIG.BRAND);
+      return sheetRows(X, wb, ["الشماعه", "rail"]).map((r, i) => {
+        const c = mapCols(r, RAIL_SPEC); const errs = [], warns = [];
+        if (!Object.values(c).some(Boolean)) return null;
+        const p = (P || []).find(x => x.name.trim() === (c.product || "").trim() || String(x.id) === c.product);
+        if (!c.product) errs.push("اسم المنتج فاضي"); else if (!p) errs.push(`المنتج "${c.product}" مش موجود — استورد المنتجات الأول`);
+        let color = "";
+        if (p) { const cols = p.colors || [];
+          if (c.color) { const want = parseColor(c.color).val, wn = arNorm(colorName(want)), wh = colorHex(want).toLowerCase();
+            color = cols.find(x => arNorm(colorName(x) || x) === wn || (!c.color.match(/^[^|#]+$/) && colorHex(x).toLowerCase() === wh)) || "";
+            if (!color) errs.push(`اللون "${c.color}" مش من ألوان المنتج (${cols.map(colorName).join("، ") || "ملوش ألوان"})`); }
+          else if (cols.length === 1) color = cols[0]; else if (cols.length) warns.push("اللون فاضي");
+          if (p.active === false) warns.push("المنتج مقفول في المتجر، القطعة مش هتظهر"); }
+        if (!c.front) errs.push("صورة القدام فاضية");
+        const files = [c.front, c.back].filter(s => s && !isUrl(s)).map(baseName);
+        return { row: i + 2, c, p, color, errs, warns, files, status: "قطعة جديدة",
+          label: `<b>${esc(c.product || "—")}</b> <span class="muted">${color ? esc(colorName(color)) : ""} · ${esc(c.front || "")}${c.back ? " + " + esc(c.back) : ""}</span>` };
+      }).filter(Boolean);
+    },
+    run: async (ok, urlOf, w) => {
+      const mode = $("[name=imMode]:checked", w).value;
+      const img = n => !n ? "" : urlOf(n);
+      const items = [];
+      for (const it of ok) items.push({ product: String(it.p.id), color: it.color, front: img(it.c.front), back: img(it.c.back), show: yesNo(it.c.show) });
+      const { data: fresh } = await DB.from("site_content").select("data").eq("brand", CONFIG.BRAND).maybeSingle();
+      const data = (fresh && fresh.data) || {}; data.rail = data.rail || {};
+      data.rail.items = mode === "replace" ? items : [...(data.rail.items || []), ...items];
+      if (data.rail.enabled === undefined) data.rail.enabled = true;
+      const { error } = fresh ? await DB.from("site_content").update({ data, updated_at: new Date().toISOString() }).eq("brand", CONFIG.BRAND)
+                              : await DB.from("site_content").insert({ brand: CONFIG.BRAND, data });
+      if (error) throw new Error(error.message);
+      if (onDone) onDone();
+      return `اتستورد ✓ — ${items.length} قطعة ${mode === "replace" ? "(بدل القديمة)" : "اتضافت للشمّاعة"}`;
+    },
+  });
+  w._prep = async f => { if (!$("#imCut", w).checked) return f; const out = await railCutout(f);
+    return out === f ? f : new File([out], f.name.replace(/\.[^.]+$/, "") + (out.type === "image/webp" ? ".webp" : ".png"), { type: out.type }); };
+}
