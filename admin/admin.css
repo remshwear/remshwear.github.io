@@ -15,7 +15,9 @@ input,select,textarea{font-family:inherit;font-size:15px}
 
 /* ---------- Layout ---------- */
 .app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
-.side{background:var(--side);color:var(--side-text);padding:1.4rem 1rem;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:.3rem}
+.side{background:var(--side);color:var(--side-text);padding:1.4rem 1rem;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:.3rem;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+.side>*{flex-shrink:0}
+.side::-webkit-scrollbar{width:6px}.side::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:3px}
 .side-logo{display:flex;align-items:center;gap:.6rem;padding:.2rem .6rem 1.4rem;border-bottom:1px solid rgba(255,255,255,.1);margin-bottom:.8rem}
 .side-logo img{height:40px}
 .side-logo span{font-weight:800;font-size:.8rem;opacity:.7}
