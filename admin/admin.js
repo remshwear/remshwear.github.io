@@ -1102,7 +1102,7 @@ async function viewRail() {
     collect(); const [i, key] = up.split(":");
     let blob = f, ext = (f.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
     try {
-      if (autoCut) { toast("بشيل الخلفية…"); blob = await railCutout(f); ext = blob.type === "image/webp" ? "webp" : "png"; }
+      if (autoCut) { toast("بشيل الخلفية…"); blob = await railCutout(f); if (blob !== f) ext = blob.type === "image/webp" ? "webp" : "png"; }
     } catch (err) { return toast("ما عرفتش أشيل الخلفية: " + err.message + " — جرّب صورة خلفيتها سادة أكتر، أو اقفل الشيل الأوتوماتيك", true); }
     toast("جاري رفع الصورة…");
     const path = `${CONFIG.BRAND}/rail-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
